@@ -65,13 +65,18 @@ final class LlmCall {
     }
     String answer(ApiConfig config, SearchConfig search, String base64Png, java.util.List<JSONObject> history,
                   AnswerPromptConfig prompt) throws Exception {
+        return answer(config, search, base64Png, "image/png", history, prompt);
+    }
+    String answer(ApiConfig config, SearchConfig search, String base64, String mimeType, java.util.List<JSONObject> history,
+                  AnswerPromptConfig prompt) throws Exception {
         check();
-        return answerImage(config, base64Png, search.enabled ? new DeepSeekSearch(this, search.key) : null, history, prompt);
+        return answerImage(config, base64, mimeType, search.enabled ? new DeepSeekSearch(this, search.key) : null, history, prompt);
     }
     static String encodePng(Bitmap bitmap) throws Failure {
-        ByteArrayOutputStream png = new ByteArrayOutputStream();
-        if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, png)) throw new Failure("图像编码失败");
-        return Base64.encodeToString(png.toByteArray(), Base64.NO_WRAP);
+        return ImageEncoder.encodeBase64(bitmap, ImageEncoder.Format.PNG);
+    }
+    static ImageEncoder.Encoded encodeImage(Bitmap bitmap, ImageEncoder.Format format) throws Failure {
+        return ImageEncoder.encode(bitmap, format);
     }
     String answerImage(ApiConfig config, String base64Png) throws Exception {
         return answerImage(config, base64Png, null, java.util.Collections.emptyList());
@@ -84,6 +89,10 @@ final class LlmCall {
     }
     private String answerImage(ApiConfig config, String base64Png, DeepSeekSearch search, java.util.List<JSONObject> history,
                                AnswerPromptConfig prompt) throws Exception {
+        return answerImage(config, base64Png, "image/png", search, history, prompt);
+    }
+    private String answerImage(ApiConfig config, String base64, String mimeType, DeepSeekSearch search, java.util.List<JSONObject> history,
+                               AnswerPromptConfig prompt) throws Exception {
         check(); deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(120);
         boolean continued = history != null && !history.isEmpty();
         JSONArray messages = new JSONArray()
@@ -94,7 +103,7 @@ final class LlmCall {
             ? (continued ? NEXT_QUESTION : FRESH_QUESTION)
             : (continued ? NEXT_QUESTION_SEARCH : FRESH_QUESTION_SEARCH);
         if (!prompt.text().isEmpty()) question += "\n\n用户保存的答题偏好\n" + prompt.text();
-        messages.put(imageMessage(base64Png, question));
+        messages.put(imageMessage(base64, question, mimeType));
         int searches = 0;
         boolean searchFailed = false;
         for (int round = 0; round < MAX_ROUNDS; round++) {
@@ -187,11 +196,14 @@ final class LlmCall {
     private static JSONObject base(ApiConfig config, JSONArray messages) throws Exception {
         return new JSONObject().put("model", config.model).put("stream", false).put("messages", messages);
     }
-    static JSONObject imageMessage(String png, String prompt) throws Exception {
+    static JSONObject imageMessage(String base64, String prompt) throws Exception {
+        return imageMessage(base64, prompt, "image/png");
+    }
+    static JSONObject imageMessage(String base64, String prompt, String mimeType) throws Exception {
         return new JSONObject().put("role", "user").put("content", new JSONArray()
             .put(new JSONObject().put("type", "text").put("text", prompt))
             .put(new JSONObject().put("type", "image_url").put("image_url",
-                new JSONObject().put("url", "data:image/png;base64," + png).put("detail", "high"))));
+                new JSONObject().put("url", "data:" + mimeType + ";base64," + base64).put("detail", "high"))));
     }
     static JSONObject assistantMessage(String text) throws Exception {
         return new JSONObject().put("role", "assistant").put("content", text);

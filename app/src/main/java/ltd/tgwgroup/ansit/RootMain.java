@@ -503,7 +503,11 @@ public final class RootMain {
                 catch (Exception invalidPrompt) { prompt = AnswerPromptConfig.DEFAULT; }
                 synchronized (RootMain.class) { if (!active || generation.get() != request) return; }
                 bitmap = capture();
-                String base64 = LlmCall.encodePng(bitmap);
+                ImageConfig imageConfig;
+                try { imageConfig = ImageConfig.read(new java.io.File(CONFIG_DIR, ImageConfig.FILE_NAME)); }
+                catch (Exception invalidImage) { imageConfig = ImageConfig.defaults(); }
+                ImageEncoder.Encoded encoded = LlmCall.encodeImage(bitmap, imageConfig.format);
+                String base64 = encoded.base64();
                 String diagnostic = nextTriggerDump.getAndSet(null);
                 if (diagnostic != null) {
                     java.io.File file = new java.io.File("/data/local/tmp/ansit-trigger-"+diagnostic+".png");
@@ -518,7 +522,7 @@ public final class RootMain {
                     history = keepContext ? conversation.snapshot() : Collections.emptyList();
                     System.out.println("REQUEST " + request + (keepContext ? " context" : " fresh"));
                 }
-                String result = api.answer(config, search, base64, history, prompt);
+                String result = api.answer(config, search, base64, encoded.mimeType(), history, prompt);
                 synchronized (RootMain.class) {
                     if (active && generation.get() == request) {
                         conversation.append(base64, result);
