@@ -58,6 +58,25 @@ public final class RootServiceStarter {
         }
         throw new IOException("无法触发答题，请在 AnsIt 检查服务和 Root 授权");
     }
+    static void copyAnswer(String installedApk) throws IOException, InterruptedException {
+        Result result = execute(installedApk, "manage copy", 10);
+        if (result.exitCode == 0 && hasLine(result.output, "ANSIT_CLIP_SAVED")) return;
+        if (result.exitCode == 0 && hasLine(result.output, "ANSIT_CLIP_EMPTY"))
+            throw new IOException("当前没有显示中的答案");
+        throw new IOException("复制失败，请确认答题服务正在运行");
+    }
+    static void toggleExpand(String installedApk) throws IOException, InterruptedException {
+        Result result = execute(installedApk, "manage toggle-expand", 10);
+        if (result.exitCode == 0 && (hasLine(result.output, "ANSIT_COLLAPSED") || hasLine(result.output, "ANSIT_EXPANDED"))) return;
+        throw new IOException("收起或展开失败，请确认答题服务正在运行");
+    }
+    static void scroll(String installedApk, TriggerProtocol.UriAction direction) throws IOException, InterruptedException {
+        if (direction != TriggerProtocol.UriAction.SCROLL_UP && direction != TriggerProtocol.UriAction.SCROLL_DOWN)
+            throw new IllegalArgumentException("Invalid scroll direction");
+        Result result = execute(installedApk, "manage " + direction.argument, 10);
+        if (result.exitCode == 0 && hasLine(result.output, "OK")) return;
+        throw new IOException("滚动失败，请确认答题服务正在运行");
+    }
     static void refreshOverlay(String installedApk) throws Exception {
         Result result = execute(installedApk, "refresh-overlay", 20);
         if (result.exitCode != 0 || !(hasLine(result.output, "ANSIT_OVERLAY_APPLIED") || hasLine(result.output, "ANSIT_OVERLAY_SAVED")))

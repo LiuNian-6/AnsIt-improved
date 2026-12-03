@@ -70,6 +70,17 @@ public class OverlayConfigTest {
         Files.write(file.toPath(), c.json().toString().getBytes(StandardCharsets.UTF_8));
         assertEquals(c, OverlayConfig.read(file));
     }
+    @Test public void textStrokeIsPartOfSavedLayoutAndDefaultsToOn() throws Exception {
+        OverlayConfig on = OverlayConfig.defaults();
+        assertTrue(on.textStroke);
+        OverlayConfig off = on.withTextStroke(false);
+        assertFalse(off.textStroke);
+        assertEquals(off, OverlayConfig.fromJson(new JSONObject(off.json().toString())));
+        // Older configs without the field default to stroke on.
+        JSONObject legacy = new JSONObject(on.json().toString());
+        legacy.remove("textStroke");
+        assertTrue(OverlayConfig.fromJson(legacy).textStroke);
+    }
     @Test public void readingPublishedSettingsDoesNotDeleteAnotherWritersStagingFile() throws Exception {
         var file = temporary.newFile("overlay-config.json");
         var staging = file.toPath().resolveSibling("overlay-config.json.new");

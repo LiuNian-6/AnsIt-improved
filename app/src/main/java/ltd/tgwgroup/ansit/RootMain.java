@@ -48,6 +48,9 @@ public final class RootMain {
     private static final AnswerConversation conversation = new AnswerConversation();
     private static long modeToken;
     private static long modeSerial;
+    private static int scrollOffset;
+    private static boolean collapsed;
+    static final String CLIP_FILE = "answer-clip.txt";
     private record DisplayState(int width, int height, int rotation, int state, int layerStack, long physicalId, boolean locked) { }
 
     public static void main(String[] args) throws Exception {
@@ -236,6 +239,41 @@ public final class RootMain {
                         try (var out = new java.io.FileOutputStream(path)) { b.compress(Bitmap.CompressFormat.PNG, 100, out); }
                         finally { b.recycle(); }
                         client.getOutputStream().write("SAVED\n".getBytes(StandardCharsets.UTF_8));
+                    } else if (uid == 0 && "COPY".equals(cmd)) {
+                        String reply;
+                        synchronized (RootMain.class) {
+                            if (shownText == null || shownText.isEmpty()) reply = "ANSIT_CLIP_EMPTY\n";
+                            else {
+                                java.io.File clip = new java.io.File(CONFIG_DIR, CLIP_FILE);
+                                try (var out = new java.io.FileOutputStream(clip)) {
+                                    out.write(shownText.getBytes(StandardCharsets.UTF_8));
+                                }
+                                reply = "ANSIT_CLIP_SAVED\n";
+                            }
+                        }
+                        client.getOutputStream().write(reply.getBytes(StandardCharsets.UTF_8));
+                    } else if (uid == 0 && "TOGGLE_EXPAND".equals(cmd)) {
+                        synchronized (RootMain.class) {
+                            collapsed = !collapsed;
+                            scrollOffset = 0;
+                            if (active && layer != null && shownText != null && displayedOn != null)
+                                show(shownText, displayedOn.width, displayedOn.height);
+                        }
+                        client.getOutputStream().write((collapsed ? "ANSIT_COLLAPSED\n" : "ANSIT_EXPANDED\n").getBytes(StandardCharsets.UTF_8));
+                    } else if (uid == 0 && "SCROLL_UP".equals(cmd)) {
+                        synchronized (RootMain.class) {
+                            scrollOffset = Math.max(0, scrollOffset - 200);
+                            if (active && layer != null && shownText != null && displayedOn != null)
+                                show(shownText, displayedOn.width, displayedOn.height);
+                        }
+                        client.getOutputStream().write("OK\n".getBytes(StandardCharsets.UTF_8));
+                    } else if (uid == 0 && "SCROLL_DOWN".equals(cmd)) {
+                        synchronized (RootMain.class) {
+                            scrollOffset += 200;
+                            if (active && layer != null && shownText != null && displayedOn != null)
+                                show(shownText, displayedOn.width, displayedOn.height);
+                        }
+                        client.getOutputStream().write("OK\n".getBytes(StandardCharsets.UTF_8));
                     }
                 } catch (Throwable t) { t.printStackTrace(); }
             }
@@ -385,6 +423,7 @@ public final class RootMain {
     private static synchronized void cancel() {
         generation.incrementAndGet(); active = false; modeToken = 0;
         conversation.reset();
+        scrollOffset = 0; collapsed = false;
         if (pendingCall != null) { pendingCall.cancel(); pendingCall = null; }
         if (pendingTask != null) { pendingTask.cancel(true); pendingTask = null; }
         hide();
@@ -613,6 +652,7 @@ public final class RootMain {
     }
 
     private static synchronized void show(String text, int screenWidth, int screenHeight) throws Exception {
+        if (!text.equals(shownText)) { scrollOffset = 0; }
         hide();
         Class<?> sc = Class.forName("android.view.SurfaceControl");
         Class<?> bc = Class.forName("android.view.SurfaceControl$Builder");
@@ -632,7 +672,7 @@ public final class RootMain {
         Canvas canvas = surface.lockHardwareCanvas();
         try {
             canvas.drawColor(Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR);
-            AnswerPainter.draw(canvas, text, width, height, screenWidth, screenHeight, config);
+            AnswerPainter.draw(canvas, text, width, height, screenWidth, screenHeight, config, scrollOffset, collapsed);
         } finally { surface.unlockCanvasAndPost(canvas); }
         Object transaction = Class.forName("android.view.SurfaceControl$Transaction").getConstructor().newInstance();
         try {

@@ -11,8 +11,13 @@ public final class OverlayConfig {
     static final float MIN_WIDTH = .28f, MIN_HEIGHT = .10f;
     static final int LEFT = 1, TOP = 2, RIGHT = 4, BOTTOM = 8;
     public final float left, top, width, height, transparency;
+    /** Dark outline under the white fill so answers stay readable on light backgrounds. */
+    public final boolean textStroke;
 
     public OverlayConfig(float left, float top, float width, float height, float transparency) {
+        this(left, top, width, height, transparency, true);
+    }
+    public OverlayConfig(float left, float top, float width, float height, float transparency, boolean textStroke) {
         if (!Float.isFinite(left) || !Float.isFinite(top) || !Float.isFinite(width)
             || !Float.isFinite(height) || !Float.isFinite(transparency))
             throw new IllegalArgumentException("Non-finite overlay geometry");
@@ -21,10 +26,11 @@ public final class OverlayConfig {
         this.left = clamp(left, 0f, 1f - this.width);
         this.top = clamp(top, 0f, 1f - this.height);
         this.transparency = clamp(transparency, 0f, 1f);
+        this.textStroke = textStroke;
     }
     public static OverlayConfig defaults() { return new OverlayConfig(.06f, .20f, .88f, .30f, .10f); }
     public OverlayConfig move(float dx, float dy) {
-        return new OverlayConfig(left + dx, top + dy, width, height, transparency);
+        return new OverlayConfig(left + dx, top + dy, width, height, transparency, textStroke);
     }
     public OverlayConfig resize(int edges, float dx, float dy) {
         float l = left, t = top, r = left + width, b = top + height;
@@ -32,10 +38,13 @@ public final class OverlayConfig {
         if ((edges & RIGHT) != 0) r = clamp(r + dx, l + MIN_WIDTH, 1f);
         if ((edges & TOP) != 0) t = clamp(t + dy, 0f, b - MIN_HEIGHT);
         if ((edges & BOTTOM) != 0) b = clamp(b + dy, t + MIN_HEIGHT, 1f);
-        return new OverlayConfig(l, t, r - l, b - t, transparency);
+        return new OverlayConfig(l, t, r - l, b - t, transparency, textStroke);
     }
     public OverlayConfig withTransparency(float value) {
-        return new OverlayConfig(left, top, width, height, value);
+        return new OverlayConfig(left, top, width, height, value, textStroke);
+    }
+    public OverlayConfig withTextStroke(boolean enabled) {
+        return new OverlayConfig(left, top, width, height, transparency, enabled);
     }
     public int backgroundAlpha() { return Math.round((1f - transparency) * 255); }
 
@@ -57,16 +66,18 @@ public final class OverlayConfig {
     }
     static OverlayConfig fromJson(JSONObject json) throws Exception {
         return new OverlayConfig((float)json.getDouble("left"), (float)json.getDouble("top"),
-            (float)json.getDouble("width"), (float)json.getDouble("height"), (float)json.getDouble("transparency"));
+            (float)json.getDouble("width"), (float)json.getDouble("height"), (float)json.getDouble("transparency"),
+            json.optBoolean("textStroke", true));
     }
     JSONObject json() throws Exception {
         return new JSONObject().put("left", left).put("top", top).put("width", width)
-            .put("height", height).put("transparency", transparency);
+            .put("height", height).put("transparency", transparency).put("textStroke", textStroke);
     }
     private static float clamp(float value, float min, float max) { return Math.max(min, Math.min(max, value)); }
     @Override public boolean equals(Object other) {
         if (!(other instanceof OverlayConfig o)) return false;
-        return left == o.left && top == o.top && width == o.width && height == o.height && transparency == o.transparency;
+        return left == o.left && top == o.top && width == o.width && height == o.height
+            && transparency == o.transparency && textStroke == o.textStroke;
     }
-    @Override public int hashCode() { return Objects.hash(left, top, width, height, transparency); }
+    @Override public int hashCode() { return Objects.hash(left, top, width, height, transparency, textStroke); }
 }

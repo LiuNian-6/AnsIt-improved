@@ -32,6 +32,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -65,9 +66,9 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private val OverlaySaver = listSaver<OverlayConfig, Float>(
-    save = { listOf(it.left, it.top, it.width, it.height, it.transparency) },
-    restore = { OverlayConfig(it[0], it[1], it[2], it[3], it[4]) },
+private val OverlaySaver = listSaver<OverlayConfig, Any>(
+    save = { listOf(it.left, it.top, it.width, it.height, it.transparency, it.textStroke) },
+    restore = { OverlayConfig(it[0] as Float, it[1] as Float, it[2] as Float, it[3] as Float, it[4] as Float, it[5] as Boolean) },
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -106,6 +107,11 @@ internal fun OverlayEditor(
                     Slider(value = draft.transparency * 100, onValueChange = { draft = draft.withTransparency(it / 100) },
                         enabled = !saving, valueRange = 0f..100f, steps = 99,
                         modifier = Modifier.testTag("transparency_slider").semantics { contentDescription = "背景透明度" })
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("文字描边", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        Switch(checked = draft.textStroke, onCheckedChange = { draft = draft.withTextStroke(it) },
+                            enabled = !saving, modifier = Modifier.testTag("stroke_switch").semantics { contentDescription = "文字描边" })
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("宽 " + (draft.width * 100).roundToInt() + "% · 高 " + (draft.height * 100).roundToInt() + "%",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

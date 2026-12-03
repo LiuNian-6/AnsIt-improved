@@ -13,7 +13,11 @@ final class TriggerProtocol {
     enum UriAction {
         TOGGLE("trigger", null),
         NEXT("next", "TRIGGER_URI_NEXT"),
-        NEXT_CONTEXT("next-context", "TRIGGER_URI_NEXT_CONTEXT");
+        NEXT_CONTEXT("next-context", "TRIGGER_URI_NEXT_CONTEXT"),
+        COPY("copy", "COPY"),
+        TOGGLE_EXPAND("toggle-expand", "TOGGLE_EXPAND"),
+        SCROLL_UP("scroll-up", "SCROLL_UP"),
+        SCROLL_DOWN("scroll-down", "SCROLL_DOWN");
 
         final String argument;
         final String socketCommand;

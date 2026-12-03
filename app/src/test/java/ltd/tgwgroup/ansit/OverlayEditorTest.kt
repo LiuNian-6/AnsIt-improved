@@ -72,6 +72,21 @@ class OverlayEditorTest {
         compose.onNodeWithTag("save_overlay").performClick()
         compose.runOnIdle { assertEquals(.75f, saved!!.transparency, .0001f) }
     }
+    @Test fun textStrokeSwitchTogglesAndSaves() {
+        var saved: OverlayConfig? = null
+        compose.setContent { AnsItTheme { OverlayEditor(OverlayConfig.defaults(), onSave = { saved = it }, onCancel = {}) } }
+        compose.onNodeWithTag("stroke_switch").performClick()
+        compose.onNodeWithTag("save_overlay").performClick()
+        compose.runOnIdle {
+            assertFalse(saved!!.textStroke)
+        }
+        // Toggle back on
+        compose.onNodeWithTag("stroke_switch").performClick()
+        compose.onNodeWithTag("save_overlay").performClick()
+        compose.runOnIdle {
+            assertTrue(saved!!.textStroke)
+        }
+    }
     @Test fun cancelDoesNotPublishDraftAndResetRestoresDefaults() {
         var saves = 0; var cancelled = 0
         var saved: OverlayConfig? = null
