@@ -1,0 +1,125 @@
+name: Build signed Release APK
+
+on:
+  push:
+    tags:
+      - 'Beta*'
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要发布的 tag（留空则仅构建验证）'
+        required: false
+        default: ''
+      dry_run:
+        description: '仅构建验证，不发布 Release'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ansit-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up JDK 20
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '20'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK 35
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle 9.8.2
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Restore signing material
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          SIGN_DIR="$RUNNER_TEMP/ansit-signing"
+          mkdir -p "$SIGN_DIR"
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$SIGN_DIR/ansit-beta.p12"
+          cat > "$SIGN_DIR/signing.properties" <<EOF
+          storeFile=ansit-beta.p12
+          storePassword=$STORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          storeType=PKCS12
+          EOF
+          chmod 600 "$SIGN_DIR/signing.properties"
+
+      - name: Build signed APK
+        env:
+          ANDROID_RELEASE_SIGNING_PROPERTIES: ${{ runner.temp }}/ansit-signing/signing.properties
+        run: ./gradlew --no-daemon app:assembleRelease --stacktrace
+
+      - name: Verify signature against pinned certificate
+        run: |
+          set -euo pipefail
+          APK=$(find app/build/outputs/apk/release -name '*.apk' | head -1)
+          APKSIGNER="$ANDROID_SDK_ROOT/build-tools/35.0.0/apksigner"
+          "$APKSIGNER" verify --print-certs "$APK"
+          ACTUAL=$("$APKSIGNER" verify --print-certs "$APK" | grep 'SHA-256 digest' | head -1 | awk '{print $NF}')
+          EXPECTED=$(tr -d '[:space:]' < signing/release-certificate.sha256)
+          test "$ACTUAL" = "$EXPECTED"
+          echo "APK_VERIFIED=$APK" >> "$GITHUB_ENV"
+
+      - name: Prepare assets and release notes
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          cp "$APK_VERIFIED" "AnsIt-${TAG}.apk"
+          sha256sum "AnsIt-${TAG}.apk" > "AnsIt-${TAG}.apk.sha256"
+          {
+            echo "## AnsIt ${TAG}"
+            echo
+            echo "由 GitHub Actions 自动构建并签名的 Release。"
+            echo
+            echo "- 提交: $(git rev-parse --short HEAD)"
+            echo "- 版本: $(grep -o "versionName '[^']*'" app/build.gradle | cut -d"'" -f2)"
+            echo "- APK SHA-256: $(cut -d' ' -f1 < "AnsIt-${TAG}.apk.sha256")"
+            echo "- 签名证书 SHA-256: $(cat signing/release-certificate.sha256)"
+            echo
+            echo "### 最近变更"
+            git log -10 --pretty=format:'- %s'
+          } > release-notes.md
+          cat release-notes.md
+
+      - name: Publish GitHub Release
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes-file release-notes.md --prerelease
+          else
+            gh release create "$TAG" --title "AnsIt $TAG" --notes-file release-notes.md --prerelease --target "$GITHUB_SHA"
+          fi
+          gh release upload "$TAG" "AnsIt-${TAG}.apk" "AnsIt-${TAG}.apk.sha256" --clobber
+          gh release view "$TAG" --json tagName,assets,url
