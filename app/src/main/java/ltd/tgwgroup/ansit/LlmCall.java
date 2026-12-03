@@ -235,7 +235,31 @@ final class LlmCall {
         if (answer.isEmpty()) throw new Failure("模型未返回文字答案，请检查是否支持图像输入");
         return answer;
     }
+    /** Retry transient network/server failures up to 2 times with backoff. */
+    private static final int MAX_RETRIES = 2;
+    private static final long RETRY_BASE_DELAY_MS = 800;
+
     JSONObject post(String endpoint, String key, JSONObject request, boolean search, int readTimeout) throws Exception {
+        Exception last = null;
+        for (int attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+            try {
+                return postOnce(endpoint, key, request, search, readTimeout);
+            } catch (Failure failure) {
+                String msg = failure.getMessage() == null ? "" : failure.getMessage();
+                boolean retryable = msg.contains("HTTP 5") || msg.contains("连接失败") || msg.contains("超时");
+                if (!retryable || attempt == MAX_RETRIES) throw failure;
+                last = failure;
+            } catch (java.io.IOException transientError) {
+                if (attempt == MAX_RETRIES) throw transientError;
+                last = transientError;
+            }
+            check(); // Respect cancellation between retries
+            Thread.sleep(RETRY_BASE_DELAY_MS * (1L << attempt));
+        }
+        throw last != null ? last : new Failure("请求失败");
+    }
+
+    JSONObject postOnce(String endpoint, String key, JSONObject request, boolean search, int readTimeout) throws Exception {
         check();
         HttpURLConnection current = (HttpURLConnection)new URL(endpoint).openConnection(); connection = current;
         String target = search ? "搜索接口" : "模型接口";
