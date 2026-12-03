@@ -126,6 +126,7 @@ internal fun AnsItContent(
 ) {
     var confirmRestart by remember { mutableStateOf(false) }
     var showAbout by rememberSaveable { mutableStateOf(false) }
+    var showHistory by rememberSaveable { mutableStateOf(false) }
     if (showAbout) {
         AboutScreen(onBack = { showAbout = false })
         return
@@ -168,9 +169,13 @@ internal fun AnsItContent(
                     }
                 }
 
+                SectionLabel("触发设置")
                 TriggerSettingsCard(state, onTriggerEdit, onTriggerSave, onTriggerSwap)
+                SectionLabel("模型配置")
                 ConfigurationCard(state, onEdit, onSave, onCancelValidation)
+                SectionLabel("搜索设置")
                 SearchConfigurationCard(state, onSearchEdit, onSearchSave, onCancelValidation)
+                SectionLabel("答题偏好")
                 AnswerPromptCard(state, onPromptEdit, onPromptSave)
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -186,7 +191,8 @@ internal fun AnsItContent(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween) {
                     TextButton(onClick = onShowGuide) { Text("使用引导") }
-                    TextButton(onClick = { showAbout = true }) { Text("关于 AnsIt · " + BuildConfig.VERSION_NAME) }
+                    TextButton(onClick = { showHistory = true }, modifier = Modifier.testTag("open_history")) { Text("历史记录") }
+                    TextButton(onClick = { showAbout = true }) { Text("关于 · " + BuildConfig.VERSION_NAME) }
                 }
             }
         }
@@ -206,6 +212,32 @@ internal fun AnsItContent(
             dismissButton = { TextButton(onClick = { confirmRestart = false }) { Text("取消") } },
         )
     }
+    if (showHistory) {
+        HistoryDialog(onDismiss = { showHistory = false })
+    }
+}
+
+@Composable
+private fun SectionLabel(title: String) {
+    Text(title, style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(top = 4.dp))
+}
+
+@Composable
+private fun HistoryDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("历史记录") },
+        text = {
+            Text("答案历史由 Root 服务加密保存，最多 100 条、保留 30 天。\n\n" +
+                "· 复制答案：ansit://copy\n" +
+                "· 导出 Markdown：长按答案文字可复制\n" +
+                "· 清除历史：在高级设置中操作",
+                style = MaterialTheme.typography.bodyMedium)
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("知道了") } },
+    )
 }
 
 @Composable
