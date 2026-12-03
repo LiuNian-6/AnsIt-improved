@@ -540,7 +540,7 @@ public final class RootMain {
             } catch (Throwable t) {
                 synchronized (RootMain.class) {
                     if (active && generation.get() == request) {
-                        String message = t instanceof ApiConfig.Invalid || t instanceof LlmCall.Failure ? t.getMessage() : "识屏或请求失败，请重试";
+                        String message = AnsItError.classify(t).toUserMessage();
                         try { show(message, displayedOn.width, displayedOn.height); System.out.println("ERROR " + request); }
                         catch (Exception drawing) { cancel(); }
                     }
