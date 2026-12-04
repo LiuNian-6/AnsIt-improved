@@ -57,11 +57,11 @@ final class LlmCall {
     String answer(ApiConfig config, Bitmap bitmap) throws Exception { return answer(config, SearchConfig.disabled(), bitmap); }
     String answer(ApiConfig config, SearchConfig search, Bitmap bitmap) throws Exception {
         check();
-        return answerImage(config, encodePng(bitmap), search.enabled ? new DeepSeekSearch(this, search.key) : null);
+        return answerImage(config, encodePng(bitmap), search.enabled ? search.client(this) : null);
     }
     String answer(ApiConfig config, SearchConfig search, Bitmap bitmap, java.util.List<JSONObject> history) throws Exception {
         check();
-        return answerImage(config, encodePng(bitmap), search.enabled ? new DeepSeekSearch(this, search.key) : null, history);
+        return answerImage(config, encodePng(bitmap), search.enabled ? search.client(this) : null, history);
     }
     String answer(ApiConfig config, SearchConfig search, String base64Png, java.util.List<JSONObject> history,
                   AnswerPromptConfig prompt) throws Exception {
@@ -70,7 +70,7 @@ final class LlmCall {
     String answer(ApiConfig config, SearchConfig search, String base64, String mimeType, java.util.List<JSONObject> history,
                   AnswerPromptConfig prompt) throws Exception {
         check();
-        return answerImage(config, base64, mimeType, search.enabled ? new DeepSeekSearch(this, search.key) : null, history, prompt);
+        return answerImage(config, base64, mimeType, search.enabled ? search.client(this) : null, history, prompt);
     }
     static String encodePng(Bitmap bitmap) throws Failure {
         return ImageEncoder.encodeBase64(bitmap, ImageEncoder.Format.PNG);
@@ -81,17 +81,17 @@ final class LlmCall {
     String answerImage(ApiConfig config, String base64Png) throws Exception {
         return answerImage(config, base64Png, null, java.util.Collections.emptyList());
     }
-    String answerImage(ApiConfig config, String base64Png, DeepSeekSearch search) throws Exception {
+    String answerImage(ApiConfig config, String base64Png, WebSearch search) throws Exception {
         return answerImage(config, base64Png, search, java.util.Collections.emptyList());
     }
-    String answerImage(ApiConfig config, String base64Png, DeepSeekSearch search, java.util.List<JSONObject> history) throws Exception {
+    String answerImage(ApiConfig config, String base64Png, WebSearch search, java.util.List<JSONObject> history) throws Exception {
         return answerImage(config, base64Png, search, history, AnswerPromptConfig.DEFAULT);
     }
-    private String answerImage(ApiConfig config, String base64Png, DeepSeekSearch search, java.util.List<JSONObject> history,
+    private String answerImage(ApiConfig config, String base64Png, WebSearch search, java.util.List<JSONObject> history,
                                AnswerPromptConfig prompt) throws Exception {
         return answerImage(config, base64Png, "image/png", search, history, prompt);
     }
-    private String answerImage(ApiConfig config, String base64, String mimeType, DeepSeekSearch search, java.util.List<JSONObject> history,
+    private String answerImage(ApiConfig config, String base64, String mimeType, WebSearch search, java.util.List<JSONObject> history,
                                AnswerPromptConfig prompt) throws Exception {
         check(); deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(120);
         boolean continued = history != null && !history.isEmpty();
@@ -191,7 +191,7 @@ final class LlmCall {
     }
     private static JSONArray searchTools() throws Exception {
         return new JSONArray().put(function("web_search",
-            "使用 DeepSeek 搜索公开网页以核对本题所需的事实。query 为 1–128 个字符，仅包含必要关键词；不要发送账号、密钥或验证码。", "query"));
+            "使用联网搜索公开网页以核对本题所需的事实。query 为 1–128 个字符，仅包含必要关键词；不要发送账号、密钥或验证码。", "query"));
     }
     private static JSONObject base(ApiConfig config, JSONArray messages) throws Exception {
         return new JSONObject().put("model", config.model).put("stream", false).put("messages", messages);

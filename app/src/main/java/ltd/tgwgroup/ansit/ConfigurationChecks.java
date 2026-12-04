@@ -8,9 +8,9 @@ final class ConfigurationChecks {
     interface Probes { VisionProbe create(); }
     interface Publisher { void write(File file, JSONObject value) throws Exception; }
     private final Probes probes;
-    private final String searchEndpoint;
+    private final String searchEndpoint; // null → use the engine's own endpoint
     private final Publisher publisher;
-    ConfigurationChecks() { this(VisionProbe::create, SearchConfig.ENDPOINT); }
+    ConfigurationChecks() { this(VisionProbe::create, null); }
     ConfigurationChecks(Probes probes, String searchEndpoint) { this(probes, searchEndpoint, PrivateSettings::write); }
     ConfigurationChecks(Probes probes, String searchEndpoint, Publisher publisher) {
         this.probes = probes; this.searchEndpoint = searchEndpoint; this.publisher = publisher;
@@ -37,8 +37,9 @@ final class ConfigurationChecks {
     }
     String search(LlmCall call, SearchConfig search, ApiConfig savedModel) throws Exception {
         if (!search.enabled) return "搜索已关闭（未发起网络检测）";
-        int count = new DeepSeekSearch(call, search.key, searchEndpoint).search("DeepSeek 官方 API 文档", 1).getJSONArray("results").length();
-        String result = count > 0 ? "搜索接口检测通过" : "搜索接口响应正常（测试查询暂无匹配结果）";
+        String endpoint = searchEndpoint == null ? search.endpoint() : searchEndpoint;
+        int count = search.client(call, endpoint).search("人工智能发展", 1).getJSONArray("results").length();
+        String result = count > 0 ? search.label() + "接口检测通过" : search.label() + "接口响应正常（测试查询暂无匹配结果）";
         if (search.enabled && savedModel != null) {
             call.verifyModel(savedModel, probes.create(), true);
             result += "，主模型图片与工具调用检测通过";

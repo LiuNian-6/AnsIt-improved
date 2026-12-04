@@ -44,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -443,6 +444,8 @@ private fun ConfigurationCard(state: MainState, onEdit: (ApiForm) -> Unit, onSav
     }
 }
 
+private fun engineLabel(engine: String) = if (engine == SearchConfig.ENGINE_DEEPSEEK) "DeepSeek" else "元宝搜索"
+
 @Composable
 private fun SearchConfigurationCard(state: MainState, onEdit: (SearchForm) -> Unit, onSave: () -> Unit, onCancel: () -> Unit) {
     val form = state.search
@@ -450,19 +453,29 @@ private fun SearchConfigurationCard(state: MainState, onEdit: (SearchForm) -> Un
     var showKey by remember { mutableStateOf(false) }
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("DeepSeek 网页搜索", style = MaterialTheme.typography.titleLarge)
-            Text("让主模型在需要时搜索公开网页。启用后，主模型须同时支持图片输入与工具调用。",
+            Text("网页搜索", style = MaterialTheme.typography.titleLarge)
+            Text("让主模型在需要时搜索公开网页。启用后，主模型须同时支持图片输入与工具调用。默认使用腾讯元宝搜索。",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("搜索引擎", style = MaterialTheme.typography.titleSmall)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(selected = form.engine == SearchConfig.ENGINE_YUANBAO, onClick = { onEdit(form.copy(engine = SearchConfig.ENGINE_YUANBAO)) },
+                    enabled = enabled, modifier = Modifier.testTag("search_engine_yuanbao"))
+                Text("元宝搜索", style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.width(24.dp))
+                RadioButton(selected = form.engine == SearchConfig.ENGINE_DEEPSEEK, onClick = { onEdit(form.copy(engine = SearchConfig.ENGINE_DEEPSEEK)) },
+                    enabled = enabled, modifier = Modifier.testTag("search_engine_deepseek"))
+                Text("DeepSeek", style = MaterialTheme.typography.bodyMedium)
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("允许 AI 按需搜索", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                 Switch(checked = form.enabled, onCheckedChange = { onEdit(form.copy(enabled = it)) }, enabled = enabled,
                     modifier = Modifier.testTag("search_enabled"))
             }
             OutlinedTextField(form.key, { onEdit(form.copy(key = it)) }, modifier = Modifier.fillMaxWidth().testTag("search_key"),
-                label = { Text("DeepSeek API Key") }, singleLine = true, enabled = enabled,
+                label = { Text(engineLabel(form.engine) + " API Key") }, singleLine = true, enabled = enabled,
                 visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = { TextButton(onClick = { showKey = !showKey }) { Text(if (showKey) "隐藏" else "显示") } },
-                supportingText = { Text("使用 DeepSeek 平台 Key；关闭搜索会保留 Key。") },
+                supportingText = { Text("使用" + engineLabel(form.engine) + "服务密钥；关闭搜索会保留 Key。") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done))
             if (state.searchDirty) Text("有未保存的更改", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             Text("启用时会执行测试搜索；检测成功后保存。检测请求按接口计费规则处理。",

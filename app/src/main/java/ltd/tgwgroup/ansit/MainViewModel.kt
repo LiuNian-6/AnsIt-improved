@@ -23,7 +23,7 @@ import kotlinx.coroutines.withContext
 internal enum class Operation { NONE, CHECK, UPDATE, START, STOP, RESTART, ADJUST }
 internal enum class RootAccess { UNCHECKED, GRANTED, UNAVAILABLE }
 internal data class ApiForm(val address: String = "", val key: String = "", val model: String = "")
-internal data class SearchForm(val enabled: Boolean = false, val key: String = "")
+internal data class SearchForm(val enabled: Boolean = false, val key: String = "", val engine: String = SearchConfig.DEFAULT_ENGINE)
 internal data class MainState(
     val form: ApiForm = ApiForm(),
     val dirty: Boolean = false,
@@ -108,7 +108,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
             }
             mutable.update { it.copy(overlay = layout, overlayLoading = false) }
             val search = withContext(Dispatchers.IO) {
-                try { SearchConfig.read(searchFile).let { SearchForm(it.enabled, it.key) } }
+                try { SearchConfig.read(searchFile).let { SearchForm(it.enabled, it.key, it.engine) } }
                 catch (_: Exception) { SearchForm() }
             }
             savedSearch = search
@@ -199,7 +199,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
         viewModelScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
-                    val config = SearchConfig(form.enabled, form.key)
+                    val config = SearchConfig(form.enabled, form.engine, form.key)
                     val model = if (config.enabled && configFile.isFile) ApiConfig.read(configFile) else null
                     checks.saveSearch(call, config, model, searchFile)
                 }

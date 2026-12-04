@@ -92,10 +92,11 @@ public class ConfigurationChecksTest {
             model.enqueue(new MockResponse().setBody(LlmSearchTest.reply("728391")));
             model.start(); search.start();
             File file = oldConfig();
-            checks(search.url("/v1/tools/search").toString()).saveSearch(new LlmCall(), new SearchConfig(true, "new-search-key"),
+            checks(search.url("/v1/tools/search").toString()).saveSearch(new LlmCall(), new SearchConfig(true, SearchConfig.ENGINE_DEEPSEEK, "new-search-key"),
                 new ApiConfig(model.url("/v1").toString(), "model-key", "vision"), file);
             JSONObject saved = new JSONObject(contents(file));
             assertTrue(saved.getBoolean("enabled")); assertEquals("new-search-key", saved.getString("key"));
+            assertEquals("deepseek", saved.getString("engine"));
             var lookup = search.takeRequest();
             assertEquals("Bearer new-search-key", lookup.getHeader("Authorization"));
             assertEquals(1, new JSONObject(lookup.getBody().readUtf8()).getInt("count"));
@@ -107,9 +108,26 @@ public class ConfigurationChecksTest {
             search.enqueue(LlmSearchTest.results()); model.enqueue(new MockResponse().setBody(LlmSearchTest.reply("728391")));
             model.start(); search.start(); File file = oldConfig();
             assertThrows(LlmCall.Failure.class, () -> checks(search.url("/v1/tools/search").toString()).saveSearch(
-                new LlmCall(), new SearchConfig(true, "new-search-key"),
+                new LlmCall(), new SearchConfig(true, SearchConfig.ENGINE_DEEPSEEK, "new-search-key"),
                 new ApiConfig(model.url("/v1").toString(), "model-key", "vision"), file));
             assertEquals("old-settings", contents(file));
+        }
+    }
+    @Test public void yuanbaoSearchCheckUsesQueryFieldAndSavesItsEngine() throws Exception {
+        try (MockWebServer search = new MockWebServer()) {
+            search.enqueue(new MockResponse().setBody(new JSONObject().put("Response", new JSONObject().put("Pages",
+                new JSONArray().put(new JSONObject().put("title", "参考").put("url", "https://example.com/a")
+                    .put("passage", "内容").put("date", "").put("site", "示例站").toString()))).toString()));
+            search.start();
+            File file = oldConfig();
+            String result = checks(search.url("/SearchPro").toString()).saveSearch(new LlmCall(),
+                new SearchConfig(true, SearchConfig.ENGINE_YUANBAO, "yuanbao-key"), null, file);
+            assertTrue(result, result.contains("元宝搜索接口检测通过"));
+            JSONObject saved = new JSONObject(contents(file));
+            assertEquals("yuanbao", saved.getString("engine")); assertEquals("yuanbao-key", saved.getString("key"));
+            var lookup = search.takeRequest();
+            assertEquals("Bearer yuanbao-key", lookup.getHeader("Authorization"));
+            assertEquals("人工智能发展", new JSONObject(lookup.getBody().readUtf8()).getString("Query"));
         }
     }
     @Test public void disablingSearchWorksWithoutNetworkOrAValidRemoteKey() throws Exception {
