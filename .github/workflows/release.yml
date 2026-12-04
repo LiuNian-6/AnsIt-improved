@@ -121,7 +121,7 @@ jobs:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           set -euo pipefail
-          if gh release view "$TAG" >/dev/null 2>&1; then
+          if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" >/dev/null 2>&1; then
             gh release edit "$TAG" --notes-file release-notes.md --prerelease
           else
             gh release create "$TAG" --title "AnsIt $TAG" --notes-file release-notes.md --prerelease --target "$GITHUB_SHA"
