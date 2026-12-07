@@ -28,11 +28,31 @@ AnsIt：Android AI 答题助手（Root + LSPosed），对目标应用零注入�
 
 ## 发布
 
-1. 升 `app/build.gradle` 的 versionCode / versionName，提交到 `main`
-2. 打 tag（`Beta*` 或 `v*`）并推送，即触发 `.github/workflows/release.yml`：
-   从 Secrets 还原签名 → `assembleRelease` → 校验签名指纹与 `signing/release-certificate.sha256` 一致 → 发布 GitHub Release（APK + `.sha256`）
-3. 覆盖同名版本：先删远端 tag，再在新提交重打重推（已存在的 tag 不会触发 workflow）；workflow 内按 tag 用 API 精确查询 Release
-4. 发布结果以 Release 元数据确认即可，不必下载 APK 复验
+### 命名标准（强制）
+
+GitHub Releases 页按 `created_at` **倒序**展示（新→旧）。命名与操作不一致会让新版本排不到顶部，因此下列约定必须遵守：
+
+| 项 | 规则 | 示例 |
+| --- | --- | --- |
+| tag | `Beta<主版本>.<次版本>`，数字严格递增；固定大写 `B`，不带 `v`、不带空格 | `Beta1.0` → `Beta1.5` |
+| `versionName` | 去掉 `Beta` 前缀后追加 `-beta`，与 tag 一一对应 | `Beta1.5` ↔ `1.5-beta` |
+| `versionCode` | 整数，每次发布 +1，只增不减 | `21` |
+| Release 标题 | `AnsIt <tag>` | `AnsIt Beta1.5` |
+| 产物 | `AnsIt-<tag>.apk` / `.sha256` | `AnsIt-Beta1.5.apk` |
+
+### 排序红线
+
+1. 每个新版本必须用**全新 tag**，让 workflow 走 `gh release create`；`created_at` 才是当前时间，新版本才会排在最上。
+2. **禁止**只对已存在的 tag 做 `gh release edit`：edit 不更新 `created_at`，版本会停在旧位置，破坏从上到下从新到旧的顺序。
+3. **禁止**复用旧版本号。确需覆盖同一版本时，必须删除旧 Release 对象（含 draft / untagged）后再重打 tag 重推，不能用同名 Release 顶替。
+4. 不要残留同名 draft / untagged release：`gh api repos/.../releases/tags/<tag>` 会匹配到错误对象，导致误 edit。
+5. 发布结果以 Release 元数据（`created_at` / tag / assets）确认即可，不必下载 APK 复验。
+
+### 流程
+
+1. 升 `app/build.gradle` 的 `versionCode` / `versionName`，按上表对齐，提交到 `main`
+2. 打新 tag 并推送，触发 `.github/workflows/release.yml`：从 Secrets 还原签名 → `assembleRelease` → 校验签名指纹与 `signing/release-certificate.sha256` 一致 → 新建 GitHub Release（APK + `.sha256`）
+3. 确认新 Release 出现在列表最上方、`created_at` 最新后再对外发布
 
 ## 密钥
 

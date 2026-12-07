@@ -6,7 +6,7 @@ plugins {
 android {
     namespace 'ltd.tgwgroup.ansit'
     compileSdk 35
-    defaultConfig { applicationId 'ltd.tgwgroup.ansit'; minSdk 31; targetSdk 35; versionCode 20; versionName '1.0-beta2' }
+    defaultConfig { applicationId 'ltd.tgwgroup.ansit'; minSdk 31; targetSdk 35; versionCode 21; versionName '1.5-beta' }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = '17' }
     buildFeatures { compose true; buildConfig true }
