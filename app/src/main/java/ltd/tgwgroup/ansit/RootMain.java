@@ -192,7 +192,11 @@ public final class RootMain {
                     } else if (cmd != null && cmd.startsWith(TriggerProtocol.NEXT + " ")) {
                         TriggerProtocol.Next next = TriggerProtocol.parseNext(cmd);
                         boolean accepted = next != null && next.instance().equals(serviceInstance)
-                            && nextTurn(next.doubleTap(), next.modeToken());
+                            && nextTurn(next.taps(), next.modeToken());
+                        client.getOutputStream().write((accepted ? "OK\n" : "IGNORED\n").getBytes(StandardCharsets.UTF_8));
+                    } else if (cmd != null && cmd.startsWith(TriggerProtocol.COLLAPSE + " ")) {
+                        String instance = TriggerProtocol.parseCollapse(cmd);
+                        boolean accepted = instance != null && instance.equals(serviceInstance) && collapseTurn();
                         client.getOutputStream().write((accepted ? "OK\n" : "IGNORED\n").getBytes(StandardCharsets.UTF_8));
                     } else if (uid == 0 && (TriggerProtocol.UriAction.NEXT.socketCommand.equals(cmd)
                         || TriggerProtocol.UriAction.NEXT_CONTEXT.socketCommand.equals(cmd))) {
@@ -452,8 +456,8 @@ public final class RootMain {
         System.out.println("MODE " + modeToken + " " + request);
     }
 
-    /** A tap on the battery area advances the active continuous session. */
-    private static synchronized boolean nextTurn(boolean doubleTap, long expectedModeToken) {
+    /** Double tap keeps context, triple tap starts a fresh one; swapTaps inverts the mapping. */
+    private static synchronized boolean nextTurn(int taps, long expectedModeToken) {
         if (!active || stopping || expectedModeToken != modeToken) return false;
         if (pendingTask != null) return false; // Ignore taps while this turn is still in flight.
         TriggerConfig config;
@@ -461,7 +465,18 @@ public final class RootMain {
             if (!triggerReady()) return false;
             config = TriggerConfig.read(new java.io.File(CONFIG_DIR, TriggerConfig.FILE_NAME));
         } catch (Exception unavailable) { return false; }
-        enqueueNext(config.swapTaps ? !doubleTap : doubleTap);
+        boolean keepContext = taps == 2;
+        enqueueNext(config.swapTaps ? !keepContext : keepContext);
+        return true;
+    }
+
+    /** Single tap collapses or expands the displayed answer. */
+    private static synchronized boolean collapseTurn() {
+        if (!active || stopping || layer == null || shownText == null || displayedOn == null) return false;
+        collapsed = !collapsed;
+        scrollOffset = 0;
+        try { show(shownText, displayedOn.width, displayedOn.height); }
+        catch (Exception drawing) { return false; }
         return true;
     }
 

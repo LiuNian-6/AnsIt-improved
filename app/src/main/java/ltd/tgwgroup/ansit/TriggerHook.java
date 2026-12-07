@@ -204,21 +204,20 @@ public final class TriggerHook implements IXposedHookLoadPackage, IXposedHookZyg
         final HoldState state = new HoldState();
         final TriggerGate gate = HookStatus.gate();
         StatusBarTap downTap;
-        StatusBarTap pendingTap;
-        StatusBarTap firstOfDoubleTap;
+        /** Completed taps of the current burst, awaiting classification. */
+        final java.util.List<StatusBarTap> tapChain = new java.util.ArrayList<>(3);
         boolean detached;
-        long firstTapUpAt;
+        long lastTapUpAt;
         float x, y;
         final Runnable hold = this::onHold;
-        final Runnable singleTap = this::fireSingleTap;
+        final Runnable commitTaps = this::fireTapChain;
         Gesture(View root) {
             this.root = root;
             root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                 @Override public void onViewAttachedToWindow(View v) { }
                 @Override public void onViewDetachedFromWindow(View v) {
                     detached = true;
-                    reset(); handler.removeCallbacks(singleTap);
-                    resolveTap(pendingTap, false); pendingTap = null;
+                    reset(); abandonChain();
                     gestures.remove(v); v.removeOnAttachStateChangeListener(this);
                 }
             });
@@ -250,45 +249,53 @@ public final class TriggerHook implements IXposedHookLoadPackage, IXposedHookZyg
         }
         int slop() { return ViewConfiguration.get(root.getContext()).getScaledTouchSlop(); }
         int doubleTapTimeout() { return ViewConfiguration.get(root.getContext()).getDoubleTapTimeout(); }
-        boolean secondTapCandidate(MotionEvent event) {
-            return pendingTap != null && !pendingTap.scrollAllowed()
-                && pendingTap.touch.deviceId() == event.getDeviceId() && pendingTap.touch.source() == event.getSource()
-                && event.getEventTime() - firstTapUpAt <= doubleTapTimeout()
-                && Math.hypot(event.getX() - pendingTap.x, event.getY() - pendingTap.y) <= slop();
+        boolean nextTapCandidate(MotionEvent event) {
+            StatusBarTap last = tapChain.isEmpty() ? null : tapChain.get(tapChain.size() - 1);
+            return last != null && !last.scrollAllowed()
+                && last.touch.deviceId() == event.getDeviceId() && last.touch.source() == event.getSource()
+                && event.getEventTime() - lastTapUpAt <= doubleTapTimeout()
+                && Math.hypot(event.getX() - last.x, event.getY() - last.y) <= slop();
         }
-        void scheduleSingleTap(StatusBarTap tap, long upAt) {
-            if (pendingTap != null) fireSingleTap();
-            pendingTap = tap;
-            firstTapUpAt = upAt;
-            handler.postDelayed(singleTap, doubleTapTimeout());
+        void scheduleCommit(StatusBarTap tap, long upAt) {
+            tapChain.add(tap);
+            lastTapUpAt = upAt;
+            handler.removeCallbacks(commitTaps);
+            handler.postDelayed(commitTaps, doubleTapTimeout());
         }
-        void fireSingleTap() {
-            handler.removeCallbacks(singleTap);
-            StatusBarTap tap = pendingTap;
-            pendingTap = null;
-            if (tap != null) selectTap(tap, null);
+        /** A burst resolves only after its final tap times out, so a third tap is never mistaken for a double. */
+        void fireTapChain() {
+            handler.removeCallbacks(commitTaps);
+            final java.util.List<StatusBarTap> chain;
+            if (tapChain.isEmpty()) return;
+            chain = new java.util.ArrayList<>(tapChain);
+            tapChain.clear();
+            StatusBarTap last = chain.get(chain.size() - 1);
+            // Preparation is queued in touch order on the same worker; wait behind it if in flight.
+            if (last.prepared) finishChain(chain);
+            else io.execute(() -> handler.post(() -> finishChain(chain)));
         }
-        void selectTap(StatusBarTap tap, StatusBarTap first) {
-            // Preparation for both contacts is queued in touch order on the same worker.
-            // Queue the decision behind them if the last contact's result is still in flight.
-            if (tap.prepared) {
-                finishTap(tap, first);
-                return;
+        void finishChain(java.util.List<StatusBarTap> chain) {
+            StatusBarTap last = chain.get(chain.size() - 1);
+            boolean claim = !detached && !locked() && root.isShown() && last.active(gate);
+            for (StatusBarTap tap : chain) {
+                if (tap.ready == null || !tap.sharesMode(last, gate)) claim = false;
             }
-            io.execute(() -> handler.post(() -> finishTap(tap, first)));
+            for (StatusBarTap tap : chain) resolveTap(tap, claim);
+            if (!claim) return;
+            int taps = Math.min(3, chain.size());
+            TriggerProtocol.Ready ready = last.ready;
+            boolean collapse = taps == 1;
+            io.execute(() -> {
+                if (!gate.allowed(last.gateRevision, ready.instance())) return;
+                if (collapse) TriggerClient.collapse(ready.instance());
+                else TriggerClient.next(ready.instance(), ready.modeToken(), taps);
+            });
         }
-        void finishTap(StatusBarTap tap, StatusBarTap first) {
-            boolean claim = !detached && tap.active(gate) && !locked() && root.isShown()
-                && (first == null || tap.sharesMode(first, gate));
-            resolveTap(first, claim);
-            resolveTap(tap, claim);
-            if (claim) {
-                TriggerProtocol.Ready ready = tap.ready;
-                io.execute(() -> {
-                    if (gate.allowed(tap.gateRevision, ready.instance()))
-                        TriggerClient.next(ready.instance(), ready.modeToken(), first != null);
-                });
-            }
+        void abandonChain() {
+            handler.removeCallbacks(commitTaps);
+            for (StatusBarTap tap : tapChain) resolveTap(tap, false);
+            tapChain.clear();
+            lastTapUpAt = 0;
         }
         void resolveTap(StatusBarTap tap, boolean claim) {
             if (tap == null) return;
@@ -298,7 +305,6 @@ public final class TriggerHook implements IXposedHookLoadPackage, IXposedHookZyg
         }
         void cancelDownTap() {
             resolveTap(downTap, false); downTap = null;
-            resolveTap(firstOfDoubleTap, false); firstOfDoubleTap = null;
         }
         boolean accept(MotionEvent event) {
             int action = event.getActionMasked();
@@ -307,12 +313,12 @@ public final class TriggerHook implements IXposedHookLoadPackage, IXposedHookZyg
                 // event) must not start a second session and immediately toggle the first one off.
                 if (event.getDownTime() == lastFiredDownTime) return true;
                 reset();
-                if (locked() || !StatusBarTarget.hit(root, event.getX(), event.getY())) return false;
-                if (secondTapCandidate(event)) {
-                    handler.removeCallbacks(singleTap);
-                    firstOfDoubleTap = pendingTap;
-                    pendingTap = null;
+                if (locked() || !StatusBarTarget.hit(root, event.getX(), event.getY())) {
+                    abandonChain();
+                    return false;
                 }
+                if (!nextTapCandidate(event)) fireTapChain();
+                handler.removeCallbacks(commitTaps);
                 x = event.getX(); y = event.getY();
                 HoldState.Attempt attempt = state.begin(event.getDownTime(), gate.revision());
                 StatusBarTap tap = new StatusBarTap(touch(event), x, y, attempt.gateRevision);
@@ -327,7 +333,7 @@ public final class TriggerHook implements IXposedHookLoadPackage, IXposedHookZyg
                         if (!state.live(attempt)) return;
                         if (ready == null || !root.isShown() || locked()
                             || !gate.allowed(attempt.gateRevision, ready.instance()) || !state.arm(attempt, ready)) {
-                            reset(); return;
+                            reset(); abandonChain(); return;
                         }
                         handler.postDelayed(hold, state.remaining(attempt, SystemClock.uptimeMillis()));
                     });
@@ -337,6 +343,7 @@ public final class TriggerHook implements IXposedHookLoadPackage, IXposedHookZyg
             if (!state.fired() && (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_POINTER_DOWN)) {
                 if (event.getPointerCount() != 1 || Math.hypot(event.getX() - x, event.getY() - y) > slop()) {
                     reset();
+                    abandonChain();
                 }
             }
             boolean consume = state.fired();
@@ -345,21 +352,18 @@ public final class TriggerHook implements IXposedHookLoadPackage, IXposedHookZyg
                 handler.removeCallbacks(hold);
                 if (release.instance() != null) {
                     lastFiredDownTime = event.getDownTime();
+                    abandonChain();
                     io.execute(() -> {
                         if (gate.allowed(release.gateRevision(), release.instance())) TriggerClient.toggle(release.instance());
                     });
                 } else if (action == MotionEvent.ACTION_UP && downTap != null && downTap.touch.equals(touch(event))
                     && Math.hypot(event.getX() - x, event.getY() - y) <= slop()
                     && StatusBarTarget.hit(root, event.getX(), event.getY()) && !locked()) {
-                    if (firstOfDoubleTap != null) {
-                        selectTap(downTap, firstOfDoubleTap);
-                    } else {
-                        scheduleSingleTap(downTap, event.getEventTime());
-                    }
+                    scheduleCommit(downTap, event.getEventTime());
                     downTap = null;
-                    firstOfDoubleTap = null;
                 } else {
                     cancelDownTap();
+                    abandonChain();
                 }
             }
             return consume;

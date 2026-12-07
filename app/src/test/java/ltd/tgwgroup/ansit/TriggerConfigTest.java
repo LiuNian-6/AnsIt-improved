@@ -68,17 +68,30 @@ public class TriggerConfigTest {
         assertThrows(IllegalArgumentException.class, () -> TriggerProtocol.ready("nonce-123", 650, false, 3));
     }
     @Test public void nextPacketIsExactAndScopedToTheActiveMode() {
-        TriggerProtocol.Next next = TriggerProtocol.parseNext("TRIGGER_NEXT nonce-123 42 double");
-        assertNotNull(next); assertEquals("nonce-123", next.instance()); assertEquals(42, next.modeToken()); assertTrue(next.doubleTap());
-        TriggerProtocol.Next single = TriggerProtocol.parseNext("TRIGGER_NEXT nonce-123 42 single");
-        assertNotNull(single); assertFalse(single.doubleTap());
+        TriggerProtocol.Next doubleTap = TriggerProtocol.parseNext("TRIGGER_NEXT nonce-123 42 double");
+        assertNotNull(doubleTap); assertEquals("nonce-123", doubleTap.instance());
+        assertEquals(42, doubleTap.modeToken()); assertEquals(2, doubleTap.taps());
+        TriggerProtocol.Next tripleTap = TriggerProtocol.parseNext("TRIGGER_NEXT nonce-123 42 triple");
+        assertNotNull(tripleTap); assertEquals(3, tripleTap.taps());
         for (String line : new String[]{null, "", "TRIGGER_NEXT", "TRIGGER_NEXT nonce-123",
-            "TRIGGER_NEXT nonce-123 0 single", "TRIGGER_NEXT nonce-123 -1 single",
-            "TRIGGER_NEXT nonce/123 42 single", "TRIGGER_NEXT nonce-123 42 triple",
-            "TRIGGER_NEXT nonce-123 42 single extra"})
+            "TRIGGER_NEXT nonce-123 0 double", "TRIGGER_NEXT nonce-123 -1 double",
+            "TRIGGER_NEXT nonce/123 42 double", "TRIGGER_NEXT nonce-123 42 single",
+            "TRIGGER_NEXT nonce-123 42 collapse", "TRIGGER_NEXT nonce-123 42 double extra"})
             assertNull(TriggerProtocol.parseNext(line));
-        assertThrows(IllegalArgumentException.class, () -> TriggerProtocol.next("nonce-123", 0, false));
-        assertThrows(IllegalArgumentException.class, () -> TriggerProtocol.next("nonce/123", 1, false));
+        assertEquals("TRIGGER_NEXT nonce-123 42 double", TriggerProtocol.next("nonce-123", 42, 2));
+        assertEquals("TRIGGER_NEXT nonce-123 42 triple", TriggerProtocol.next("nonce-123", 42, 3));
+        assertThrows(IllegalArgumentException.class, () -> TriggerProtocol.next("nonce-123", 0, 2));
+        assertThrows(IllegalArgumentException.class, () -> TriggerProtocol.next("nonce/123", 1, 2));
+        assertThrows(IllegalArgumentException.class, () -> TriggerProtocol.next("nonce-123", 1, 1));
+        assertThrows(IllegalArgumentException.class, () -> TriggerProtocol.next("nonce-123", 1, 4));
+    }
+    @Test public void collapsePacketIsExactAndScoped() {
+        assertEquals("TRIGGER_COLLAPSE nonce-123", TriggerProtocol.collapse("nonce-123"));
+        assertEquals("nonce-123", TriggerProtocol.parseCollapse("TRIGGER_COLLAPSE nonce-123"));
+        for (String line : new String[]{null, "", "TRIGGER_COLLAPSE", "TRIGGER_COLLAPSE nonce/123",
+            "TRIGGER_COLLAPSE nonce-123 extra", "TRIGGER_NEXT nonce-123 42 double"})
+            assertNull(TriggerProtocol.parseCollapse(line));
+        assertThrows(IllegalArgumentException.class, () -> TriggerProtocol.collapse("nonce/123"));
     }
     @Test public void scopedCommandsCannotMatchAnotherServiceEpoch() {
         assertTrue(TriggerProtocol.current("TOGGLE epoch-a", "TOGGLE ", "epoch-a"));

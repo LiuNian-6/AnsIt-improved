@@ -16,9 +16,13 @@ final class TriggerClient {
     static void toggle(String instance) {
         if (TriggerProtocol.validInstance(instance)) request("TOGGLE " + instance);
     }
-    static void next(String instance, long modeToken, boolean doubleTap) {
-        if (!TriggerProtocol.validInstance(instance) || modeToken <= 0) return;
-        request(TriggerProtocol.next(instance, modeToken, doubleTap));
+    static void next(String instance, long modeToken, int taps) {
+        if (!TriggerProtocol.validInstance(instance) || modeToken <= 0 || taps < 2 || taps > 3) return;
+        request(TriggerProtocol.next(instance, modeToken, taps));
+    }
+    static void collapse(String instance) {
+        if (!TriggerProtocol.validInstance(instance)) return;
+        request(TriggerProtocol.collapse(instance));
     }
     private static String request(String command) {
         try (LocalSocket socket = new LocalSocket()) {

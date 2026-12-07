@@ -40,7 +40,7 @@ final class StatusBarTap {
     }
 
     boolean sharesMode(StatusBarTap first, TriggerGate gate) {
-        return first.active(gate) && ready.instance().equals(first.ready.instance())
+        return ready != null && first.active(gate) && ready.instance().equals(first.ready.instance())
             && ready.modeToken() == first.ready.modeToken();
     }
 }

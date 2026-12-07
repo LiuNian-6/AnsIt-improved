@@ -173,11 +173,11 @@ internal fun AnsItContent(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("长按状态栏，连续答题", style = MaterialTheme.typography.titleMedium)
                     Text("按住状态栏电池附近达到已保存阈值（" + state.triggerHoldMillis +
-                        " ms），感到轻振后松手即进入连续答题。单击电池：下一题（" +
-                        (if (state.triggerSavedSwap) "保留上下文" else "不保留上下文") + "）；双击电池：下一题（" +
-                        (if (state.triggerSavedSwap) "不保留上下文" else "保留上下文") + "）；再次长按退出。无法识别电池布局时，请长按状态栏右侧。",
+                        " ms），感到轻振后松手即进入连续答题。单击电池：收起/展开答案；双击电池：下一题（" +
+                        (if (state.triggerSavedSwap) "不保留上下文" else "保留上下文") + "）；三击电池：下一题（" +
+                        (if (state.triggerSavedSwap) "保留上下文" else "不保留上下文") + "）；再次长按退出。无法识别电池布局时，请长按状态栏右侧。",
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("上下文满后会提示“上下文已满”，单击可清除上下文继续，长按退出。关闭应用后，已启动的服务仍会运行；重启手机后需重新开始。",
+                    Text("上下文满后会提示“上下文已满”，三击可清除上下文继续，长按退出。关闭应用后，已启动的服务仍会运行；重启手机后需重新开始。",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -222,9 +222,10 @@ private fun HistoryDialog(onDismiss: () -> Unit) {
         title = { Text("历史记录") },
         text = {
             Text("答案历史由 Root 服务加密保存，最多 100 条、保留 30 天。\n\n" +
-                "· 复制答案：ansit://copy\n" +
-                "· 导出 Markdown：长按答案文字可复制\n" +
-                "· 清除历史：在高级设置中操作",
+                "· 复制当前答案：ansit://copy\n" +
+                "· 展开/收起答案：ansit://toggle-expand\n" +
+                "· 滚动答案：ansit://scroll-up、ansit://scroll-down\n" +
+                "以上快捷操作需由支持 URL Scheme 的工具调用。",
                 style = MaterialTheme.typography.bodyMedium)
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("知道了") } },
@@ -287,8 +288,8 @@ private fun TriggerSettingsCard(state: MainState, onEdit: (String) -> Unit, onSa
                 modifier = Modifier.testTag("trigger_slider"))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("交换单击/双击", style = MaterialTheme.typography.bodyLarge)
-                    Text(if (state.triggerSwap) "单击保留上下文，双击清除上下文" else "单击清除上下文，双击保留上下文",
+                    Text("交换双击/三击", style = MaterialTheme.typography.bodyLarge)
+                    Text(if (state.triggerSwap) "双击清除上下文，三击保留上下文" else "双击保留上下文，三击清除上下文",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(checked = state.triggerSwap, onCheckedChange = onSwap, enabled = enabled,
@@ -346,7 +347,7 @@ private fun ServiceCard(state: MainState, onToggle: () -> Unit, onCheck: () -> U
                 Operation.START -> "正在从当前安装包启动服务…"
                 Operation.STOP -> "正在取消任务并停止服务…"
                 Operation.ADJUST -> "正在收起当前答案，进入调整模式…"
-                else -> if (running) "长按状态栏电池区域进入连续答题；单击/双击电池可继续。"
+                else -> if (running) "长按状态栏电池区域进入连续答题；单击收起、双击下一题、三击清空上下文。"
                     else "保存模型配置后，开启服务即可使用。"
             }, style = MaterialTheme.typography.bodyMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -402,7 +403,7 @@ private fun ConfigurationCard(state: MainState, onEdit: (ApiForm) -> Unit, onSav
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("模型配置", style = MaterialTheme.typography.titleLarge)
-                Text("使用支持图片输入的 OpenAI 兼容接口。连续答题时，双击可保留上一轮上下文。",
+                Text("使用支持图片输入的 OpenAI 兼容接口。连续答题时，双击保留上一轮上下文，三击清空后重新开始。",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             OutlinedTextField(form.address, { onEdit(form.copy(address = it)) }, modifier = Modifier.fillMaxWidth(),

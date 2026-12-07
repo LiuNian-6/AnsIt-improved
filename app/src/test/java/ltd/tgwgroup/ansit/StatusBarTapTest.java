@@ -49,6 +49,21 @@ public class StatusBarTapTest {
         assertFalse(second.sharesMode(first, gate));
     }
 
+    @Test public void tripleTapChainRequiresOneSharedActiveSession() {
+        TriggerGate gate = new TriggerGate();
+        TriggerProtocol.Ready ready = new TriggerProtocol.Ready("service-a", 650, true, 7);
+        StatusBarTap first = tap(100, gate.revision(), ready);
+        StatusBarTap second = tap(240, gate.revision(), ready);
+        StatusBarTap third = tap(380, gate.revision(), ready);
+        assertTrue(first.active(gate) && second.sharesMode(first, gate) && third.sharesMode(first, gate));
+
+        StatusBarTap restarted = tap(380, gate.revision(), new TriggerProtocol.Ready("service-b", 650, true, 7));
+        StatusBarTap reentered = tap(380, gate.revision(), new TriggerProtocol.Ready("service-a", 650, true, 8));
+        assertFalse(restarted.sharesMode(first, gate));
+        assertFalse(reentered.sharesMode(first, gate));
+        assertFalse(tap(380, gate.revision(), null).sharesMode(first, gate));
+    }
+
     @Test public void unavailableAndInactiveServiceNeverClaimATap() {
         TriggerGate gate = new TriggerGate();
         assertFalse(tap(100, gate.revision(), null).active(gate));

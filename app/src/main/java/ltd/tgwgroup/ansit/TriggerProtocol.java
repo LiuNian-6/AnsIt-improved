@@ -6,6 +6,7 @@ final class TriggerProtocol {
     static final String UNAVAILABLE = "ANSIT_TRIGGER_UNAVAILABLE";
     static final String READY = "ANSIT_TRIGGER_READY";
     static final String NEXT = "TRIGGER_NEXT";
+    static final String COLLAPSE = "TRIGGER_COLLAPSE";
     static final String URI_TRIGGERED = "ANSIT_URI_TRIGGERED";
     static final String URI_NEEDS_SESSION = "ANSIT_URI_NEEDS_SESSION";
     static final String URI_ANSWER_PENDING = "ANSIT_URI_ANSWER_PENDING";
@@ -39,7 +40,8 @@ final class TriggerProtocol {
     record Ready(String instance, int holdMillis, boolean mode, long modeToken) {
         Ready(String instance, int holdMillis) { this(instance, holdMillis, false, 0); }
     }
-    record Next(String instance, long modeToken, boolean doubleTap) { }
+    /** taps: 1 = collapse, 2 = next keeping context, 3 = next with a fresh context. */
+    record Next(String instance, long modeToken, int taps) { }
     static boolean validInstance(String value) { return value != null && value.matches("[A-Za-z0-9_-]{1,80}"); }
     static String ready(String instance, int millis, boolean mode, long modeToken) {
         if (!validInstance(instance) || millis < TriggerConfig.MIN_MS || millis > TriggerConfig.MAX_MS
@@ -63,9 +65,14 @@ final class TriggerProtocol {
             return new Ready(parts[1], millis, mode, token);
         } catch (NumberFormatException invalid) { return null; }
     }
-    static String next(String instance, long modeToken, boolean doubleTap) {
-        if (!validInstance(instance) || modeToken <= 0) throw new IllegalArgumentException("Invalid trigger next");
-        return NEXT + " " + instance + " " + modeToken + " " + (doubleTap ? "double" : "single");
+    static String next(String instance, long modeToken, int taps) {
+        if (!validInstance(instance) || modeToken <= 0 || taps < 2 || taps > 3)
+            throw new IllegalArgumentException("Invalid trigger next");
+        return NEXT + " " + instance + " " + modeToken + " " + (taps == 3 ? "triple" : "double");
+    }
+    static String collapse(String instance) {
+        if (!validInstance(instance)) throw new IllegalArgumentException("Invalid trigger collapse");
+        return COLLAPSE + " " + instance;
     }
     static Next parseNext(String line) {
         if (line == null) return null;
@@ -74,10 +81,16 @@ final class TriggerProtocol {
         try {
             long token = Long.parseLong(parts[2]);
             if (token <= 0) return null;
-            if ("double".equals(parts[3])) return new Next(parts[1], token, true);
-            if ("single".equals(parts[3])) return new Next(parts[1], token, false);
+            if ("double".equals(parts[3])) return new Next(parts[1], token, 2);
+            if ("triple".equals(parts[3])) return new Next(parts[1], token, 3);
             return null;
         } catch (NumberFormatException invalid) { return null; }
+    }
+    static String parseCollapse(String line) {
+        if (line == null) return null;
+        String[] parts = line.split(" ", -1);
+        if (parts.length != 2 || !parts[0].equals(COLLAPSE) || !validInstance(parts[1])) return null;
+        return parts[1];
     }
     static boolean current(String command, String prefix, String instance) {
         return validInstance(instance) && (prefix + instance).equals(command);
