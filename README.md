@@ -21,7 +21,7 @@
 
 ## 安装
 
-1. 下载 [Beta1.0 APK](https://github.com/LiuNian-6/AnsIt-improved/releases/tag/Beta1.0) 并安装。
+1. 下载 [Beta1.5 APK](https://github.com/LiuNian-6/AnsIt-improved/releases/tag/Beta1.5) 并安装。
 2. 授予 Root 权限；在 LSPosed 中启用模块，作用域仅勾选「系统界面」。
 3. 重启 SystemUI。在「模型配置」填写接口地址、API Key、模型名，检测并保存。
 4. 点击「开始」，服务就绪后即可使用。
@@ -31,9 +31,10 @@
 ## 使用
 
 - **长按状态栏电池附近**：开始 / 退出连续答题
-- **单击电池**：下一题，不带上下文
-- **双击电池**：下一题，带上下文
-- **URI**：`ansit://trigger`、`ansit://next`、`ansit://next-context`
+- **单击电池**：收起 / 展开当前答案
+- **双击电池**：下一题（默认保留上下文）
+- **三击电池**：下一题并清空上下文（设置中可交换双击 / 三击的上下文行为）
+- **URI**：`ansit://trigger`、`ansit://next`、`ansit://next-context`、`ansit://copy`、`ansit://toggle-expand`、`ansit://scroll-up`、`ansit://scroll-down`
 
 ## 说明
 
