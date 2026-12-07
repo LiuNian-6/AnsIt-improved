@@ -26,7 +26,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
@@ -126,12 +125,7 @@ internal fun AnsItContent(
     onPromptSave: () -> Unit = {},
 ) {
     var confirmRestart by remember { mutableStateOf(false) }
-    var showAbout by rememberSaveable { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
-    if (showAbout) {
-        AboutScreen(onBack = { showAbout = false })
-        return
-    }
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { insets ->
         Box(Modifier.fillMaxSize().testTag("main_screen").padding(insets).imePadding(), contentAlignment = Alignment.TopCenter) {
             Column(
@@ -146,9 +140,6 @@ internal fun AnsItContent(
                         Text("AnsIt", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         Text("屏幕里的问题，随时解答", style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    IconButton(onClick = { showAbout = true }, modifier = Modifier.testTag("open_about")) {
-                        Icon(Icons.Default.Info, "关于 AnsIt")
                     }
                 }
 
@@ -193,7 +184,6 @@ internal fun AnsItContent(
                     horizontalArrangement = Arrangement.SpaceBetween) {
                     TextButton(onClick = onShowGuide) { Text("使用引导") }
                     TextButton(onClick = { showHistory = true }, modifier = Modifier.testTag("open_history")) { Text("历史记录") }
-                    TextButton(onClick = { showAbout = true }) { Text("关于 · " + BuildConfig.VERSION_NAME) }
                 }
             }
         }
