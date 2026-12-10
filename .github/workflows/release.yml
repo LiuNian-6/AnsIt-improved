@@ -121,10 +121,12 @@ jobs:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           set -euo pipefail
+          # Editing an existing release does not refresh created_at, so a new version would stay
+          # below older ones in the list. Every version must use a brand-new tag instead.
           if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" >/dev/null 2>&1; then
-            gh release edit "$TAG" --notes-file release-notes.md --prerelease
-          else
-            gh release create "$TAG" --title "AnsIt $TAG" --notes-file release-notes.md --prerelease --target "$GITHUB_SHA"
+            echo "::error::Release ${TAG} already exists. Publish a new tag instead of editing this one." >&2
+            exit 1
           fi
+          gh release create "$TAG" --title "AnsIt $TAG" --notes-file release-notes.md --prerelease --target "$GITHUB_SHA"
           gh release upload "$TAG" "AnsIt-${TAG}.apk" "AnsIt-${TAG}.apk.sha256" --clobber
           gh release view "$TAG" --json tagName,assets,url

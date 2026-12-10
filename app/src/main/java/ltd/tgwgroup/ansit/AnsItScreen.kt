@@ -177,13 +177,14 @@ internal fun AnsItContent(
                         (if (state.triggerSavedSwap) "不保留上下文" else "保留上下文") + "）；三击电池：下一题（" +
                         (if (state.triggerSavedSwap) "保留上下文" else "不保留上下文") + "）；再次长按退出。无法识别电池布局时，请长按状态栏右侧。",
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("上下文满后会提示“上下文已满”，三击可清除上下文继续，长按退出。关闭应用后，已启动的服务仍会运行；重启手机后需重新开始。",
+                    Text("上下文满后会提示“上下文已满”，" + (if (state.triggerSavedSwap) "双击" else "三击") +
+                        "可清除上下文继续，长按退出。关闭应用后，已启动的服务仍会运行；重启手机后需重新开始。",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween) {
                     TextButton(onClick = onShowGuide) { Text("使用引导") }
-                    TextButton(onClick = { showHistory = true }, modifier = Modifier.testTag("open_history")) { Text("历史记录") }
+                    TextButton(onClick = { showHistory = true }, modifier = Modifier.testTag("open_history")) { Text("历史记录与快捷操作") }
                 }
             }
         }
@@ -204,7 +205,7 @@ internal fun AnsItContent(
         )
     }
     if (showHistory) {
-        HistoryDialog(onDismiss = { showHistory = false })
+        HistoryDialog(state.uriToken, onDismiss = { showHistory = false })
     }
 }
 
@@ -216,17 +217,41 @@ private fun SectionLabel(title: String) {
 }
 
 @Composable
-private fun HistoryDialog(onDismiss: () -> Unit) {
+private fun HistoryDialog(uriToken: String, onDismiss: () -> Unit) {
+    val query = if (uriToken.isEmpty()) "" else "?token=$uriToken"
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("历史记录") },
+        title = { Text("历史记录与快捷操作") },
         text = {
-            Text("答案历史由 Root 服务加密保存，最多 100 条、保留 30 天。\n\n" +
-                "· 复制当前答案：ansit://copy\n" +
-                "· 展开/收起答案：ansit://toggle-expand\n" +
-                "· 滚动答案：ansit://scroll-up、ansit://scroll-down\n" +
-                "以上快捷操作需由支持 URL Scheme 的工具调用。",
-                style = MaterialTheme.typography.bodyMedium)
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("答案历史由 Root 服务加密保存在应用私有目录，最多 100 条、保留 30 天。应用内不提供浏览或导出；" +
+                    "历史只用于本机留存，卸载应用即清除。",
+                    style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(12.dp))
+                if (uriToken.isEmpty()) {
+                    Text("URI 触发令牌读取失败，外部工具暂时无法触发；重启应用后重试。",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                } else {
+                    Text("外部工具可用以下链接触发，每个链接都必须带本机令牌：",
+                        style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(8.dp))
+                    listOf(
+                        "开始/退出答题：ansit://trigger$query",
+                        "下一题（保留上下文）：ansit://next-context$query",
+                        "下一题（清空上下文）：ansit://next$query",
+                        "复制当前答案：ansit://copy$query",
+                        "展开/收起答案：ansit://toggle-expand$query",
+                        "向上滚动：ansit://scroll-up$query",
+                        "向下滚动：ansit://scroll-down$query",
+                    ).forEach {
+                        Text(it, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text("令牌只用于本机，勿公开分享；泄露后任何持有者都能触发截屏并消耗你的模型额度。",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("知道了") } },
     )
@@ -347,7 +372,8 @@ private fun ServiceCard(state: MainState, onToggle: () -> Unit, onCheck: () -> U
                 Operation.START -> "正在从当前安装包启动服务…"
                 Operation.STOP -> "正在取消任务并停止服务…"
                 Operation.ADJUST -> "正在收起当前答案，进入调整模式…"
-                else -> if (running) "长按状态栏电池区域进入连续答题；单击收起、双击下一题、三击清空上下文。"
+                else -> if (running) "长按状态栏电池区域进入连续答题；单击收起、" +
+                    (if (state.triggerSavedSwap) "双击清空上下文，三击保留上下文。" else "双击保留上下文，三击清空上下文。")
                     else "保存模型配置后，开启服务即可使用。"
             }, style = MaterialTheme.typography.bodyMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -403,7 +429,9 @@ private fun ConfigurationCard(state: MainState, onEdit: (ApiForm) -> Unit, onSav
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("模型配置", style = MaterialTheme.typography.titleLarge)
-                Text("使用支持图片输入的 OpenAI 兼容接口。连续答题时，双击保留上一轮上下文，三击清空后重新开始。",
+                Text("使用支持图片输入的 OpenAI 兼容接口，地址须为 HTTPS（仅本机回环地址可用 HTTP）。连续答题时，" +
+                    (if (state.triggerSavedSwap) "双击清空上下文后重新开始，三击保留上一轮上下文。"
+                    else "双击保留上一轮上下文，三击清空后重新开始。"),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             OutlinedTextField(form.address, { onEdit(form.copy(address = it)) }, modifier = Modifier.fillMaxWidth(),

@@ -5,11 +5,13 @@ import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -75,6 +77,25 @@ class TriggerSettingsUiTest {
         compose.onNodeWithTag("save_trigger").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(true, savedSwap) }
         render("trigger-swap")
+    }
+
+    /** The on-screen gesture help must follow the saved swap setting, not a fixed description. */
+    @Test fun gestureHelpFollowsTheSavedSwapSetting() {
+        val running = RootServiceStarter.Snapshot(RootServiceStarter.State.RUNNING, "", "", RootServiceStarter.Hook.LOADED, "", "")
+        compose.setContent { AnsItTheme { AnsItContent(MainState(triggerLoading = false, hookCurrent = true,
+            root = RootAccess.GRANTED, snapshot = running, triggerSavedSwap = false)) } }
+        compose.onNodeWithText("双击电池：下一题（保留上下文）；三击电池：下一题（不保留上下文）", substring = true)
+            .performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("双击保留上下文，三击清空上下文", substring = true).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun swappedGestureHelpDescribesTheInvertedMapping() {
+        val running = RootServiceStarter.Snapshot(RootServiceStarter.State.RUNNING, "", "", RootServiceStarter.Hook.LOADED, "", "")
+        compose.setContent { AnsItTheme { AnsItContent(MainState(triggerLoading = false, hookCurrent = true,
+            root = RootAccess.GRANTED, snapshot = running, triggerSavedSwap = true)) } }
+        compose.onNodeWithText("双击电池：下一题（不保留上下文）；三击电池：下一题（保留上下文）", substring = true)
+            .performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("双击清空上下文，三击保留上下文", substring = true).performScrollTo().assertIsDisplayed()
     }
     private fun render(name: String) {
         val directory = System.getProperty("ansit.renderDir") ?: return

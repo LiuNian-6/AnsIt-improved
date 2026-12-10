@@ -72,4 +72,12 @@ public class AnswerHistoryTest {
         assertEquals(1, entries.size());
         assertEquals("A1", entries.get(0).answer());
     }
+
+    @Test public void fingerprintIsStableHexAndDistinguishesFrames() {
+        String first = AnswerHistory.fingerprint("frame-one");
+        assertEquals(first, AnswerHistory.fingerprint("frame-one"));
+        assertEquals(32, first.length());
+        assertTrue(first.matches("[0-9a-f]{32}"));
+        assertNotEquals(first, AnswerHistory.fingerprint("frame-two"));
+    }
 }

@@ -3,6 +3,7 @@ package ltd.tgwgroup.ansit;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,6 +17,10 @@ import org.json.JSONObject;
 /**
  * Encrypted answer history with auto-cleanup. Entries are AES-GCM encrypted at rest.
  * Both the root service and the app process share the same key file in the app's files dir.
+ *
+ * <p>The question is a screenshot, which must never reach disk, so {@link Entry#question()}
+ * stays empty for entries written by the root service. Export and display therefore treat a
+ * blank question as "not recorded" rather than emitting an empty heading.
  */
 final class AnswerHistory {
     static final String FILE_NAME = "answer-history.enc";
@@ -24,8 +29,24 @@ final class AnswerHistory {
     static final long MAX_AGE_MILLIS = 30L * 24 * 60 * 60 * 1000; // 30 days
     private static final int GCM_TAG_BITS = 128;
     private static final int GCM_IV_BYTES = 12;
+    private static final int FINGERPRINT_HEX = 32;
 
     record Entry(String question, String answer, long timestamp, String imageHash) { }
+
+    /**
+     * Stable content fingerprint of one captured frame. Unlike {@link String#hashCode()} this is
+     * collision-resistant, never negative and identical across processes and releases, so it can
+     * identify a frame without persisting the frame itself.
+     */
+    static String fingerprint(String base64) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                .digest(base64.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(FINGERPRINT_HEX);
+            for (int i = 0; i < FINGERPRINT_HEX / 2; i++) hex.append(String.format("%02x", digest[i]));
+            return hex.toString();
+        } catch (java.security.NoSuchAlgorithmException impossible) { throw new AssertionError(impossible); }
+    }
 
     private final File dataFile;
     private final File keyFile;

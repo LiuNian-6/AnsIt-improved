@@ -61,6 +61,7 @@ internal data class MainState(
     val triggerSavedSwap: Boolean = false,
     val triggerNote: String? = null,
     val triggerError: Boolean = false,
+    val uriToken: String = "",
 ) {
     val busy get() = operation != Operation.NONE
     val service get() = snapshot?.state ?: RootServiceStarter.State.UNKNOWN
@@ -79,6 +80,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
     private val searchFile = File(application.filesDir, SearchConfig.FILE_NAME)
     private val triggerFile = File(application.filesDir, TriggerConfig.FILE_NAME)
     private val promptFile = File(application.filesDir, AnswerPromptConfig.FILE_NAME)
+    private val uriTriggerFile = File(application.filesDir, UriTriggerConfig.FILE_NAME)
     private val checks = ConfigurationChecks()
     private var validationCall: LlmCall? = null
     private var lastControlFinished = -1L
@@ -129,6 +131,11 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
                     triggerLoading = false, triggerDirty = trigger == null, triggerError = trigger == null,
                     triggerNote = if (trigger == null) "触发设置读取失败，请重新保存" else null)
             }
+            // Created on first launch so the token exists before any automation tool needs it.
+            val uriToken = withContext(Dispatchers.IO) {
+                try { UriTriggerConfig.read(uriTriggerFile).token } catch (_: Exception) { "" }
+            }
+            mutable.update { it.copy(uriToken = uriToken) }
         }
     }
 

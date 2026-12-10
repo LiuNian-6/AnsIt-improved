@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Screenshots and API keys travel in every model request, so cleartext is denied by default.
+  Loopback stays permitted for a locally hosted model endpoint; ApiConfig enforces the same rule
+  so a remote plaintext address is rejected before a request is ever built.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">::1</domain>
+    </domain-config>
+</network-security-config>

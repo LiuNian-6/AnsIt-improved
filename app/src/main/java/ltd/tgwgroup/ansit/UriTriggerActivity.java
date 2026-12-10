@@ -5,6 +5,7 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -21,8 +22,11 @@ public final class UriTriggerActivity extends Activity {
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        TriggerProtocol.UriAction action = savedInstanceState == null ? actionOf(getIntent()) : null;
         Context app = getApplicationContext();
+        String token = null;
+        try { token = UriTriggerConfig.read(new java.io.File(app.getFilesDir(), UriTriggerConfig.FILE_NAME)).token; }
+        catch (Exception unavailable) { token = null; }
+        TriggerProtocol.UriAction action = savedInstanceState == null ? actionOf(getIntent(), token) : null;
         finish();
         if (action == null) return;
 
@@ -62,18 +66,31 @@ public final class UriTriggerActivity extends Activity {
         });
     }
 
-    static TriggerProtocol.UriAction actionOf(Intent intent) {
+    /**
+     * Resolve a link only when it names a supported action and carries the device's own token.
+     * Without the token any installed app or web page could start a capture and spend the user's
+     * model quota, so an unauthenticated link is treated exactly like an unsupported one.
+     */
+    static TriggerProtocol.UriAction actionOf(Intent intent, String expectedToken) {
         if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return null;
-        String uri = intent.getDataString();
-        if (uri == null) return null;
-        return switch (uri) {
-            case "ansit://", "ansit://trigger", "ansit://trigger/" -> TriggerProtocol.UriAction.TOGGLE;
-            case "ansit://next", "ansit://next/" -> TriggerProtocol.UriAction.NEXT;
-            case "ansit://next-context", "ansit://next-context/" -> TriggerProtocol.UriAction.NEXT_CONTEXT;
-            case "ansit://copy", "ansit://copy/" -> TriggerProtocol.UriAction.COPY;
-            case "ansit://toggle-expand", "ansit://toggle-expand/" -> TriggerProtocol.UriAction.TOGGLE_EXPAND;
-            case "ansit://scroll-up", "ansit://scroll-up/" -> TriggerProtocol.UriAction.SCROLL_UP;
-            case "ansit://scroll-down", "ansit://scroll-down/" -> TriggerProtocol.UriAction.SCROLL_DOWN;
+        if (expectedToken == null || expectedToken.isEmpty()) return null;
+        Uri uri = intent.getData();
+        if (uri == null || !"ansit".equals(uri.getScheme())) return null;
+        if (!expectedToken.equals(uri.getQueryParameter("token"))) return null;
+        // Only the token may appear in the query; anything else is not a link this app issues.
+        if (uri.getQueryParameterNames().size() != 1 || uri.getFragment() != null || uri.getUserInfo() != null) return null;
+        String path = uri.getPath();
+        if (path != null && !path.isEmpty() && !path.equals("/")) return null;
+        String action = uri.getHost();
+        if (action == null || action.isEmpty()) return TriggerProtocol.UriAction.TOGGLE;
+        return switch (action) {
+            case "trigger" -> TriggerProtocol.UriAction.TOGGLE;
+            case "next" -> TriggerProtocol.UriAction.NEXT;
+            case "next-context" -> TriggerProtocol.UriAction.NEXT_CONTEXT;
+            case "copy" -> TriggerProtocol.UriAction.COPY;
+            case "toggle-expand" -> TriggerProtocol.UriAction.TOGGLE_EXPAND;
+            case "scroll-up" -> TriggerProtocol.UriAction.SCROLL_UP;
+            case "scroll-down" -> TriggerProtocol.UriAction.SCROLL_DOWN;
             default -> null;
         };
     }

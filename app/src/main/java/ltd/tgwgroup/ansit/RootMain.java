@@ -543,7 +543,9 @@ public final class RootMain {
                         conversation.append(base64, result);
                         try {
                             AnswerHistory answerHistory = new AnswerHistory(CONFIG_DIR);
-                            answerHistory.append("", result, Integer.toHexString(base64.hashCode()));
+                            // The question is the screenshot itself and must never reach disk, so only
+                            // the answer and a content fingerprint of the frame are recorded.
+                            answerHistory.append("", result, AnswerHistory.fingerprint(base64));
                         } catch (Exception historyFailure) { /* History is best-effort */ }
                         show(result, bitmap.getWidth(), bitmap.getHeight());
                         System.out.println("SHOWN " + request);

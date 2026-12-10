@@ -19,6 +19,20 @@ public class LlmCallTest {
         assertThrows(ApiConfig.Invalid.class,()->new ApiConfig("https://example.com?token=private",KEY,"vision"));
         assertThrows(ApiConfig.Invalid.class,()->new ApiConfig("https://example.com",KEY,""));
     }
+    @Test public void remotePlaintextIsRejectedButLoopbackIsAllowed() throws Exception {
+        // Screenshots and the API key travel in this request, so only loopback may stay plaintext.
+        for (String remote : new String[]{"http://example.com/v1","http://192.168.1.10:11434/v1","http://10.0.0.2/v1"}) {
+            ApiConfig.Invalid invalid = assertThrows(ApiConfig.Invalid.class, () -> new ApiConfig(remote, KEY, "vision"));
+            assertTrue(invalid.getMessage().contains("HTTPS"));
+        }
+        assertEquals("http://localhost:8080/v1/chat/completions", new ApiConfig("http://localhost:8080/v1", KEY, "vision").endpoint);
+        assertEquals("http://127.0.0.1:8080/v1/chat/completions", new ApiConfig("http://127.0.0.1:8080/v1", KEY, "vision").endpoint);
+        assertTrue(ApiConfig.isLoopback("localhost"));
+        assertTrue(ApiConfig.isLoopback("127.0.0.1"));
+        assertTrue(ApiConfig.isLoopback("[::1]"));
+        assertFalse(ApiConfig.isLoopback("example.com"));
+        assertFalse(ApiConfig.isLoopback("127.0.0.1.example.com"));
+    }
     @Test public void eachImageIsAnIndependentConversation() throws Exception {
         try(MockWebServer server=new MockWebServer()) {
             server.enqueue(new MockResponse().setBody("{\"choices\":[{\"message\":{\"content\":\"独立答案1\"}}]}"));
