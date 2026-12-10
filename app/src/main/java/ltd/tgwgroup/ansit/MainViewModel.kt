@@ -62,6 +62,7 @@ internal data class MainState(
     val triggerNote: String? = null,
     val triggerError: Boolean = false,
     val uriToken: String = "",
+    val uriTokenRequired: Boolean = false,
 ) {
     val busy get() = operation != Operation.NONE
     val service get() = snapshot?.state ?: RootServiceStarter.State.UNKNOWN
@@ -132,10 +133,29 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
                     triggerNote = if (trigger == null) "触发设置读取失败，请重新保存" else null)
             }
             // Created on first launch so the token exists before any automation tool needs it.
-            val uriToken = withContext(Dispatchers.IO) {
-                try { UriTriggerConfig.read(uriTriggerFile).token } catch (_: Exception) { "" }
+            val uriTrigger = withContext(Dispatchers.IO) {
+                try { UriTriggerConfig.read(uriTriggerFile) } catch (_: Exception) { null }
             }
-            mutable.update { it.copy(uriToken = uriToken) }
+            mutable.update { it.copy(uriToken = uriTrigger?.token ?: "", uriTokenRequired = uriTrigger?.required ?: false) }
+        }
+    }
+
+    /** Persist whether ansit:// links must carry the device token. */
+    fun setUriTokenRequired(required: Boolean) {
+        if (state.value.uriToken.isEmpty()) {
+            viewModelScope.launch { notices.send(UiNotice("令牌读取失败，无法更改该设置，请重启应用后重试")) }
+            return
+        }
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val current = UriTriggerConfig.read(uriTriggerFile)
+                    PrivateSettings.write(uriTriggerFile, current.withRequired(required).json())
+                }
+                mutable.update { it.copy(uriTokenRequired = required) }
+                notices.send(UiNotice(if (required) "已开启：不带令牌的链接将被拒绝" else "已关闭：旧链接可继续使用", saved = true))
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { notices.send(UiNotice("未能确认令牌设置已保存，请重试")) }
         }
     }
 

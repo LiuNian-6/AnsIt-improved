@@ -21,17 +21,33 @@ public class LlmCallTest {
     }
     @Test public void remotePlaintextIsRejectedButLoopbackIsAllowed() throws Exception {
         // Screenshots and the API key travel in this request, so only loopback may stay plaintext.
-        for (String remote : new String[]{"http://example.com/v1","http://192.168.1.10:11434/v1","http://10.0.0.2/v1"}) {
+        for (String remote : new String[]{"http://example.com/v1","http://192.168.1.10:11434/v1","http://10.0.0.2/v1",
+            // Loopback-looking but not the permitted hosts: these must fail here rather than
+            // pass validation and then be blocked by the platform's network security config.
+            "http://127.0.0.2:8080/v1","http://127.0.0.1.example.com/v1",
+            "http://localhost.example.com/v1","http://0.0.0.0:8790/v1"}) {
             ApiConfig.Invalid invalid = assertThrows(ApiConfig.Invalid.class, () -> new ApiConfig(remote, KEY, "vision"));
-            assertTrue(invalid.getMessage().contains("HTTPS"));
+            assertTrue(remote, invalid.getMessage().contains("HTTPS"));
         }
+        // 127.999.999.999 is not a valid IPv4 literal, so URI.getHost() is null and the address is
+        // refused as malformed rather than as plaintext. It must still never be accepted.
+        assertThrows(ApiConfig.Invalid.class, () -> new ApiConfig("http://127.999.999.999/v1", KEY, "vision"));
+        // A locally hosted endpoint, as a user would actually type it.
+        assertEquals("http://127.0.0.1:8790/v1/chat/completions", new ApiConfig("http://127.0.0.1:8790/v1", KEY, "vision").endpoint);
+        assertEquals("http://127.0.0.1:8790/v1/chat/completions", new ApiConfig("http://127.0.0.1:8790/v1/", KEY, "vision").endpoint);
+        assertEquals("http://127.0.0.1:8790/chat/completions", new ApiConfig("http://127.0.0.1:8790/chat/completions", KEY, "vision").endpoint);
         assertEquals("http://localhost:8080/v1/chat/completions", new ApiConfig("http://localhost:8080/v1", KEY, "vision").endpoint);
-        assertEquals("http://127.0.0.1:8080/v1/chat/completions", new ApiConfig("http://127.0.0.1:8080/v1", KEY, "vision").endpoint);
-        assertTrue(ApiConfig.isLoopback("localhost"));
-        assertTrue(ApiConfig.isLoopback("127.0.0.1"));
-        assertTrue(ApiConfig.isLoopback("[::1]"));
-        assertFalse(ApiConfig.isLoopback("example.com"));
-        assertFalse(ApiConfig.isLoopback("127.0.0.1.example.com"));
+        assertEquals("http://[::1]:8790/v1/chat/completions", new ApiConfig("http://[::1]:8790/v1", KEY, "vision").endpoint);
+    }
+    @Test public void loopbackSetMatchesTheNetworkSecurityConfig() throws Exception {
+        // Both lists must agree, so assert the exact set rather than a few samples.
+        for (String allowed : new String[]{"localhost","ip6-localhost","127.0.0.1","::1","[::1]","0:0:0:0:0:0:0:1","[0:0:0:0:0:0:0:1]","LOCALHOST"}) {
+            assertTrue(allowed, ApiConfig.isLoopback(allowed));
+        }
+        for (String denied : new String[]{null,"","example.com","127.0.0.2","127.1.1.1","127.999.999.999","0.0.0.0",
+            "127.0.0.1.example.com","localhost.example.com","::2","10.0.2.2","192.168.1.10"}) {
+            assertFalse(String.valueOf(denied), ApiConfig.isLoopback(denied));
+        }
     }
     @Test public void eachImageIsAnIndependentConversation() throws Exception {
         try(MockWebServer server=new MockWebServer()) {

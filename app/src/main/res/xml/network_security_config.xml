@@ -1,13 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Screenshots and API keys travel in every model request, so cleartext is denied by default.
-  Loopback stays permitted for a locally hosted model endpoint; ApiConfig enforces the same rule
-  so a remote plaintext address is rejected before a request is ever built.
+  Screenshots and API keys travel in every model request, so cleartext is denied by default and
+  only loopback stays permitted, for a locally hosted model endpoint such as
+  http://127.0.0.1:8790/v1.
+
+  This list must stay identical to ApiConfig.isLoopback(): a host accepted there but missing here
+  passes validation and then fails inside the platform, and a host listed here but rejected there
+  would be a silent no-op. ApiConfig is the real gate because the Root service runs as app_process,
+  where this file is not guaranteed to be applied.
+
+  127.0.0.2 and the rest of 127.0.0.0/8 are loopback too, but a network security config can only
+  name hosts one by one, so they cannot be permitted here consistently and ApiConfig rejects them.
 -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false" />
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">ip6-localhost</domain>
         <domain includeSubdomains="false">127.0.0.1</domain>
         <domain includeSubdomains="false">::1</domain>
     </domain-config>

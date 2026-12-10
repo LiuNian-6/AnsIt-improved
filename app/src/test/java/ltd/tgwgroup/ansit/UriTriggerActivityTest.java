@@ -16,13 +16,17 @@ import static org.junit.Assert.*;
 public class UriTriggerActivityTest {
     private static final String TOKEN = "0123456789abcdef0123456789abcdef";
 
-    @Test public void bareAndNamedLinksResolveToTheWindowlessTrigger() {
+    private static UriTriggerConfig config(boolean required) throws Exception {
+        return new UriTriggerConfig(TOKEN, required);
+    }
+
+    @Test public void bareAndNamedLinksResolveToTheWindowlessTrigger() throws Exception {
         for (String value : new String[]{"ansit://", "ansit://trigger", "ansit://trigger/"}) {
             assertRoute(value, TriggerProtocol.UriAction.TOGGLE);
         }
     }
 
-    @Test public void nextLinksChooseExplicitContextBehavior() {
+    @Test public void nextLinksChooseExplicitContextBehavior() throws Exception {
         for (String value : new String[]{"ansit://next", "ansit://next/"}) {
             assertRoute(value, TriggerProtocol.UriAction.NEXT);
         }
@@ -33,24 +37,45 @@ public class UriTriggerActivityTest {
         assertEquals("TRIGGER_URI_NEXT_CONTEXT", TriggerProtocol.UriAction.fromArgument("next-context").socketCommand);
     }
 
-    @Test public void onlyTheSupportedViewLinksCanTrigger() {
+    @Test public void onlyTheSupportedViewLinksCanTrigger() throws Exception {
         for (String value : new String[]{"ansit://settings?token=" + TOKEN, "ansit://trigger/other?token=" + TOKEN,
             "ansit://trigger?token=" + TOKEN + "&mode=next", "ansit://next/context?token=" + TOKEN,
             "ansit://trigger?token=" + TOKEN + "#stop", "ansit://role@trigger?token=" + TOKEN,
             "https://trigger?token=" + TOKEN}) {
-            assertNull(value, UriTriggerActivity.actionOf(link(value), TOKEN));
+            assertNull(value, UriTriggerActivity.actionOf(link(value), config(true)));
         }
-        assertNull(UriTriggerActivity.actionOf(new Intent(Intent.ACTION_VIEW), TOKEN));
-        assertNull(UriTriggerActivity.actionOf(new Intent(Intent.ACTION_SEND, Uri.parse("ansit://trigger?token=" + TOKEN)), TOKEN));
+        assertNull(UriTriggerActivity.actionOf(new Intent(Intent.ACTION_VIEW), config(true)));
+        assertNull(UriTriggerActivity.actionOf(new Intent(Intent.ACTION_SEND, Uri.parse("ansit://trigger?token=" + TOKEN)), config(true)));
     }
 
-    @Test public void linksWithoutTheDeviceTokenAreRejected() {
+    /** With the requirement on, an unauthenticated link is treated exactly like an unsupported one. */
+    @Test public void requiredTokenRejectsLinksWithoutIt() throws Exception {
         for (String value : new String[]{"ansit://trigger", "ansit://next", "ansit://copy",
             "ansit://trigger?token=", "ansit://trigger?token=wrong", "ansit://trigger?token=" + TOKEN.toUpperCase()}) {
-            assertNull(value, UriTriggerActivity.actionOf(link(value), TOKEN));
+            assertNull(value, UriTriggerActivity.actionOf(link(value), config(true)));
         }
-        assertNull("an unknown device token must never resolve",
-            UriTriggerActivity.actionOf(link("ansit://trigger?token=" + TOKEN), null));
+    }
+
+    /** Links issued before the check existed must keep working while the requirement is off. */
+    @Test public void tokenlessLinksKeepWorkingUntilTheRequirementIsOn() throws Exception {
+        for (String value : new String[]{"ansit://", "ansit://trigger", "ansit://next", "ansit://next-context",
+            "ansit://copy", "ansit://toggle-expand", "ansit://scroll-up", "ansit://scroll-down"}) {
+            assertNotNull(value, UriTriggerActivity.actionOf(link(value), config(false)));
+        }
+        // A wrong token is still refused: carrying one means claiming to be authenticated.
+        for (String value : new String[]{"ansit://trigger?token=wrong", "ansit://trigger?token=",
+            "ansit://trigger?token=" + TOKEN.toUpperCase()}) {
+            assertNull(value, UriTriggerActivity.actionOf(link(value), config(false)));
+        }
+        // Unknown actions stay refused in both modes.
+        assertNull(UriTriggerActivity.actionOf(link("ansit://settings"), config(false)));
+        assertNull(UriTriggerActivity.actionOf(link("ansit://trigger?mode=next"), config(false)));
+    }
+
+    /** An unreadable config must not be guessed, or a requirement the user turned on would be undone. */
+    @Test public void unreadableConfigNeverResolves() throws Exception {
+        assertNull(UriTriggerActivity.actionOf(link("ansit://trigger"), null));
+        assertNull(UriTriggerActivity.actionOf(link("ansit://trigger?token=" + TOKEN), null));
     }
 
     @Test public void tokenIsGeneratedOnceAndReused() throws Exception {
@@ -58,6 +83,11 @@ public class UriTriggerActivityTest {
         assertTrue(!file.exists() || file.delete());
         String first = UriTriggerConfig.read(file).token;
         assertTrue(first.matches("[0-9a-f]{32}"));
+        assertEquals(first, UriTriggerConfig.read(file).token);
+        // Default keeps existing links working; the choice survives a restart.
+        assertFalse(UriTriggerConfig.read(file).required);
+        PrivateSettings.write(file, UriTriggerConfig.read(file).withRequired(true).json());
+        assertTrue(UriTriggerConfig.read(file).required);
         assertEquals(first, UriTriggerConfig.read(file).token);
     }
 
@@ -72,9 +102,9 @@ public class UriTriggerActivityTest {
         return new Intent(Intent.ACTION_VIEW, Uri.parse(value)).addCategory(Intent.CATEGORY_BROWSABLE);
     }
 
-    private static void assertRoute(String value, TriggerProtocol.UriAction expected) {
+    private static void assertRoute(String value, TriggerProtocol.UriAction expected) throws Exception {
         Intent intent = link(withToken(value));
-        assertEquals(value, expected, UriTriggerActivity.actionOf(intent, TOKEN));
+        assertEquals(value, expected, UriTriggerActivity.actionOf(intent, config(true)));
         PackageManager packages = RuntimeEnvironment.getApplication().getPackageManager();
         var activity = packages.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY);
         assertNotNull(activity);

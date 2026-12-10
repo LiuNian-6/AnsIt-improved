@@ -23,10 +23,10 @@ public final class UriTriggerActivity extends Activity {
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Context app = getApplicationContext();
-        String token = null;
-        try { token = UriTriggerConfig.read(new java.io.File(app.getFilesDir(), UriTriggerConfig.FILE_NAME)).token; }
-        catch (Exception unavailable) { token = null; }
-        TriggerProtocol.UriAction action = savedInstanceState == null ? actionOf(getIntent(), token) : null;
+        UriTriggerConfig config = null;
+        try { config = UriTriggerConfig.read(new java.io.File(app.getFilesDir(), UriTriggerConfig.FILE_NAME)); }
+        catch (Exception unavailable) { config = null; }
+        TriggerProtocol.UriAction action = savedInstanceState == null ? actionOf(getIntent(), config) : null;
         finish();
         if (action == null) return;
 
@@ -67,18 +67,34 @@ public final class UriTriggerActivity extends Activity {
     }
 
     /**
-     * Resolve a link only when it names a supported action and carries the device's own token.
-     * Without the token any installed app or web page could start a capture and spend the user's
-     * model quota, so an unauthenticated link is treated exactly like an unsupported one.
+     * Resolve a link only when it names a supported action and satisfies the device's token rule.
+     *
+     * <p>The activity is exported, so an unauthenticated link can be fired by any installed app or
+     * any web page, starting a capture and spending the user's model quota. Requiring the token
+     * closes that, but it also breaks every link issued before the check existed, so the rule is
+     * configurable:
+     *
+     * <ul>
+     *   <li>token not required (default): a link without a token resolves, keeping existing
+     *       automation working. A link that does carry a token must carry the right one.</li>
+     *   <li>token required: only links carrying the device's own token resolve.</li>
+     * </ul>
+     *
+     * <p>An unreadable config is refused rather than guessed: it could be hiding a requirement the
+     * user turned on, and silently downgrading to the permissive mode would undo it.
      */
-    static TriggerProtocol.UriAction actionOf(Intent intent, String expectedToken) {
+    static TriggerProtocol.UriAction actionOf(Intent intent, UriTriggerConfig config) {
         if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return null;
-        if (expectedToken == null || expectedToken.isEmpty()) return null;
+        if (config == null) return null;
         Uri uri = intent.getData();
         if (uri == null || !"ansit".equals(uri.getScheme())) return null;
-        if (!expectedToken.equals(uri.getQueryParameter("token"))) return null;
         // Only the token may appear in the query; anything else is not a link this app issues.
-        if (uri.getQueryParameterNames().size() != 1 || uri.getFragment() != null || uri.getUserInfo() != null) return null;
+        if (uri.getFragment() != null || uri.getUserInfo() != null) return null;
+        java.util.Set<String> parameters = uri.getQueryParameterNames();
+        if (parameters.size() > 1 || (parameters.size() == 1 && !parameters.contains("token"))) return null;
+        if (parameters.isEmpty()) {
+            if (config.required) return null;
+        } else if (!config.token.equals(uri.getQueryParameter("token"))) return null;
         String path = uri.getPath();
         if (path != null && !path.isEmpty() && !path.equals("/")) return null;
         String action = uri.getHost();

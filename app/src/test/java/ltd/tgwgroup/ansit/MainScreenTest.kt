@@ -78,6 +78,30 @@ class MainScreenTest {
         compose.runOnIdle { assertEquals(1, actions) }
     }
 
+    /** The dialog must state the risk of the permissive default, not just list the links. */
+    @Test fun uriDialogWarnsUntilTheTokenIsRequired() {
+        val state = mutableStateOf(status(true).copy(uriToken = "0123456789abcdef0123456789abcdef"))
+        var requested: Boolean? = null
+        compose.setContent { AnsItTheme {
+            AnsItContent(state.value, onUriTokenRequired = { requested = it })
+        } }
+        compose.onNodeWithTag("open_history").performScrollTo().performClick()
+        compose.onNodeWithText("未开启：任何应用或网页都能用下面的链接触发截屏，并消耗你的模型额度。" +
+            "开启开关后只有带令牌的链接会被执行，但此前配置的旧链接会失效。")
+            .performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("require_uri_token").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(true, requested) }
+    }
+
+    @Test fun uriDialogExplainsThatEnablingTheTokenBreaksOldLinks() {
+        val state = mutableStateOf(status(true).copy(
+            uriToken = "0123456789abcdef0123456789abcdef", uriTokenRequired = true))
+        compose.setContent { AnsItTheme { AnsItContent(state.value) } }
+        compose.onNodeWithTag("open_history").performScrollTo().performClick()
+        compose.onNodeWithText("已开启：只有带令牌的链接会被执行。开启前配置的旧链接会失效，需要按下方格式补上令牌。")
+            .performScrollTo().assertIsDisplayed()
+    }
+
     private fun render(name: String, tag: String = "main_screen") {
         val directory = System.getProperty("ansit.renderDir") ?: return
         val file = File(directory, name + ".png")

@@ -98,7 +98,7 @@ internal fun AnsItScreen(model: MainViewModel) {
         AnsItContent(state, snackbar, model::edit, model::save, model::toggle, model::check,
             model::showGuide, model::dismissGuide, model::restartSystemUi, model::showAdjustment,
             model::editSearch, model::saveSearch, model::cancelValidation, model::editTrigger, model::saveTrigger,
-            model::editTriggerSwap, model::editAnswerPrompt, model::saveAnswerPrompt)
+            model::editTriggerSwap, model::editAnswerPrompt, model::saveAnswerPrompt, model::setUriTokenRequired)
     }
 }
 
@@ -123,6 +123,7 @@ internal fun AnsItContent(
     onTriggerSwap: (Boolean) -> Unit = {},
     onPromptEdit: (String) -> Unit = {},
     onPromptSave: () -> Unit = {},
+    onUriTokenRequired: (Boolean) -> Unit = {},
 ) {
     var confirmRestart by remember { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
@@ -205,7 +206,7 @@ internal fun AnsItContent(
         )
     }
     if (showHistory) {
-        HistoryDialog(state.uriToken, onDismiss = { showHistory = false })
+        HistoryDialog(state.uriToken, state.uriTokenRequired, onUriTokenRequired, onDismiss = { showHistory = false })
     }
 }
 
@@ -217,7 +218,7 @@ private fun SectionLabel(title: String) {
 }
 
 @Composable
-private fun HistoryDialog(uriToken: String, onDismiss: () -> Unit) {
+private fun HistoryDialog(uriToken: String, tokenRequired: Boolean, onTokenRequired: (Boolean) -> Unit, onDismiss: () -> Unit) {
     val query = if (uriToken.isEmpty()) "" else "?token=$uriToken"
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -232,7 +233,22 @@ private fun HistoryDialog(uriToken: String, onDismiss: () -> Unit) {
                     Text("URI 触发令牌读取失败，外部工具暂时无法触发；重启应用后重试。",
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                 } else {
-                    Text("外部工具可用以下链接触发，每个链接都必须带本机令牌：",
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("要求链接携带本机令牌", style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f))
+                        Switch(checked = tokenRequired, onCheckedChange = onTokenRequired,
+                            modifier = Modifier.testTag("require_uri_token"))
+                    }
+                    Text(if (tokenRequired)
+                        "已开启：只有带令牌的链接会被执行。开启前配置的旧链接会失效，需要按下方格式补上令牌。"
+                        else "未开启：任何应用或网页都能用下面的链接触发截屏，并消耗你的模型额度。" +
+                            "开启开关后只有带令牌的链接会被执行，但此前配置的旧链接会失效。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (tokenRequired) MaterialTheme.colorScheme.onSurfaceVariant
+                            else MaterialTheme.colorScheme.error)
+                    Spacer(Modifier.height(8.dp))
+                    Text(if (tokenRequired) "外部工具可用以下链接触发：" else "外部工具可用以下链接触发（已带令牌，开启开关后仍可用）：",
                         style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(8.dp))
                     listOf(
