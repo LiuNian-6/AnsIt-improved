@@ -21,7 +21,7 @@
 
 ## 安装
 
-1. 下载 [Beta1.5 APK](https://github.com/LiuNian-6/AnsIt-improved/releases/tag/Beta1.5) 并安装。
+1. 下载 [Beta 2.0 APK](https://github.com/LiuNian-6/AnsIt-improved/releases/tag/Beta2.0) 并安装。
 2. 授予 Root 权限；在 LSPosed 中启用模块，作用域仅勾选「系统界面」。
 3. 重启 SystemUI。在「模型配置」填写接口地址、API Key、模型名，检测并保存。
 4. 点击「开始」，服务就绪后即可使用。

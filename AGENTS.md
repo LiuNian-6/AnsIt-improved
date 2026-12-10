@@ -36,11 +36,11 @@ GitHub Releases 页按 `created_at` **倒序**展示（新→旧）。命名与�
 
 | 项 | 规则 | 示例 |
 | --- | --- | --- |
-| tag | `Beta<主版本>.<次版本>`，数字严格递增；固定大写 `B`，不带 `v`、不带空格 | `Beta1.0` → `Beta1.5` |
-| `versionName` | 去掉 `Beta` 前缀后追加 `-beta`，与 tag 一一对应 | `Beta1.5` ↔ `1.5-beta` |
-| `versionCode` | 整数，每次发布 +1，只增不减 | `21` |
-| Release 标题 | `AnsIt <tag>` | `AnsIt Beta1.5` |
-| 产物 | `AnsIt-<tag>.apk` / `.sha256` | `AnsIt-Beta1.5.apk` |
+| tag | `Beta<主版本>.<次版本>`，数字严格递增；固定大写 `B`，不带 `v`、不带空格 | `Beta1.5` → `Beta2.0` |
+| `versionName` | 去掉 `Beta` 前缀后追加 `-beta`，与 tag 一一对应 | `Beta2.0` ↔ `2.0-beta` |
+| `versionCode` | 整数，每次发布 +1，只增不减 | `22` |
+| Release 标题 | `AnsIt <tag>` | `AnsIt Beta2.0` |
+| 产物 | `AnsIt-<tag>.apk` / `.sha256` | `AnsIt-Beta2.0.apk` |
 
 ### 排序红线
 
