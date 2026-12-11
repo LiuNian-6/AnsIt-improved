@@ -97,6 +97,16 @@ class TriggerSettingsUiTest {
             .performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("双击清空上下文，三击保留上下文", substring = true).performScrollTo().assertIsDisplayed()
     }
+
+    /** A single tap pages the answer, so the help must not still promise collapse/expand. */
+    @Test fun singleTapHelpDescribesPagingRatherThanCollapsing() {
+        val running = RootServiceStarter.Snapshot(RootServiceStarter.State.RUNNING, "", "", RootServiceStarter.Hook.LOADED, "", "")
+        compose.setContent { AnsItTheme { AnsItContent(MainState(triggerLoading = false, hookCurrent = true,
+            root = RootAccess.GRANTED, snapshot = running, triggerSavedSwap = false)) } }
+        compose.onNodeWithText("单击电池：答案翻到下一页，底部显示页码（如 1/10），看完最后一页再单击回到第一页",
+            substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("单击收起", substring = true).assertDoesNotExist()
+    }
     private fun render(name: String) {
         val directory = System.getProperty("ansit.renderDir") ?: return
         compose.runOnIdle {

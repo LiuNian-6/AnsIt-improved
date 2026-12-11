@@ -174,11 +174,13 @@ internal fun AnsItContent(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("长按状态栏，连续答题", style = MaterialTheme.typography.titleMedium)
                     Text("按住状态栏电池附近达到已保存阈值（" + state.triggerHoldMillis +
-                        " ms），感到轻振后松手即进入连续答题。单击电池：收起/展开答案；双击电池：下一题（" +
+                        " ms），感到轻振后松手即进入连续答题。单击电池：答案翻到下一页，底部显示页码（如 1/10），" +
+                        "看完最后一页再单击回到第一页；双击电池：下一题（" +
                         (if (state.triggerSavedSwap) "不保留上下文" else "保留上下文") + "）；三击电池：下一题（" +
                         (if (state.triggerSavedSwap) "保留上下文" else "不保留上下文") + "）；再次长按退出。无法识别电池布局时，请长按状态栏右侧。",
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("上下文满后会提示“上下文已满”，" + (if (state.triggerSavedSwap) "双击" else "三击") +
+                    Text("答案只分页不截断，超长内容也不会丢。上下文满后会提示“上下文已满”，" +
+                        (if (state.triggerSavedSwap) "双击" else "三击") +
                         "可清除上下文继续，长按退出。关闭应用后，已启动的服务仍会运行；重启手机后需重新开始。",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -248,7 +250,8 @@ private fun HistoryDialog(uriToken: String, tokenRequired: Boolean, onTokenRequi
                         color = if (tokenRequired) MaterialTheme.colorScheme.onSurfaceVariant
                             else MaterialTheme.colorScheme.error)
                     Spacer(Modifier.height(8.dp))
-                    Text(if (tokenRequired) "外部工具可用以下链接触发：" else "外部工具可用以下链接触发（已带令牌，开启开关后仍可用）：",
+                    Text("以下链接需要由另一个能打开链接的应用来触发，AnsIt 内部没有入口；" +
+                        "日常答题用状态栏手势即可，无需配置这些。",
                         style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(8.dp))
                     listOf(
@@ -256,9 +259,9 @@ private fun HistoryDialog(uriToken: String, tokenRequired: Boolean, onTokenRequi
                         "下一题（保留上下文）：ansit://next-context$query",
                         "下一题（清空上下文）：ansit://next$query",
                         "复制当前答案：ansit://copy$query",
-                        "展开/收起答案：ansit://toggle-expand$query",
-                        "向上滚动：ansit://scroll-up$query",
-                        "向下滚动：ansit://scroll-down$query",
+                        "答案翻到上一页：ansit://scroll-up$query",
+                        "答案翻到下一页：ansit://scroll-down$query",
+                        "收起为 3 行摘要：ansit://toggle-expand$query",
                     ).forEach {
                         Text(it, style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -388,7 +391,7 @@ private fun ServiceCard(state: MainState, onToggle: () -> Unit, onCheck: () -> U
                 Operation.START -> "正在从当前安装包启动服务…"
                 Operation.STOP -> "正在取消任务并停止服务…"
                 Operation.ADJUST -> "正在收起当前答案，进入调整模式…"
-                else -> if (running) "长按状态栏电池区域进入连续答题；单击收起、" +
+                else -> if (running) "长按状态栏电池区域进入连续答题；单击翻页、" +
                     (if (state.triggerSavedSwap) "双击清空上下文，三击保留上下文。" else "双击保留上下文，三击清空上下文。")
                     else "保存模型配置后，开启服务即可使用。"
             }, style = MaterialTheme.typography.bodyMedium)

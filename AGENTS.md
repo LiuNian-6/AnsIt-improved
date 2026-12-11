@@ -5,7 +5,7 @@ AnsIt：Android AI 答题助手（Root + LSPosed），对目标应用零注入�
 ## 构建与测试
 
 - JDK 20（Zulu）、Android SDK 35、Gradle wrapper 9.8.2
-- 测试：`./gradlew app:testDebugUnitTest`，必须保持全绿（232 项）。勿跑 `testReleaseUnitTest`（`ui-test-manifest` 仅 debug 实现，release 变体 UI 测试必挂）
+- 测试：`./gradlew app:testDebugUnitTest`，必须保持全绿（237 项）。勿跑 `testReleaseUnitTest`（`ui-test-manifest` 仅 debug 实现，release 变体 UI 测试必挂）
 - 本地 Release 构建：`ANDROID_RELEASE_SIGNING_PROPERTIES=<signing.properties 路径> ./gradlew app:assembleRelease`
 
 ## 架构要点
@@ -13,6 +13,7 @@ AnsIt：Android AI 答题助手（Root + LSPosed），对目标应用零注入�
 - Kotlin + Java 混合，Jetpack Compose，MVVM；LSPosed API 82（compileOnly）
 - 多进程：App + Root 服务（app_process 启动 `RootMain`）+ SystemUI 状态栏 Hook
 - 答案浮层是 Root 侧 SurfaceControl（`SKIP_SCREENSHOT` / `setFlags(0x40)`），由 `AnswerPainter` 绘制
+- 答案分页：字号先缩到 `MIN_SIZE` 适配一页，仍放不下才分页，底部绘制 `1/10` 页码（仅多页时）。单击手势翻页，末页后回绕首页；`AnswerPainter.pageCount()` 与 `draw()` 共用同一 `fit()`，回绕依赖两者一致，改动须同步
 - 通信：LocalSocket（`dev.ansit.control`、`com.antioblivionis.ansit.hook`）与 `ansit://` URI
 - `ansit://` 触发器是导出组件：链接可携带 `UriTriggerConfig` 令牌（`ansit://<动作>?token=<令牌>`）。`required` 默认关闭以兼容既有链接，此时任何应用或网页都能触发截屏并消耗额度；开启后仅带令牌的链接生效。读取配置失败时一律拒绝，不猜测
 - 模型接口地址须为 HTTPS；仅本机回环地址允许 HTTP（`ApiConfig.isLoopback`），明文会泄露截图与 API Key。该集合须与 `res/xml/network_security_config.xml` 的 `domain` 列表逐项一致，否则会出现「校验通过但被平台拦截」；Root 服务为 app_process，不保证受该文件约束，故以 `ApiConfig` 为准

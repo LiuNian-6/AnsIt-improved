@@ -20,9 +20,9 @@ final class TriggerClient {
         if (!TriggerProtocol.validInstance(instance) || modeToken <= 0 || taps < 2 || taps > 3) return;
         request(TriggerProtocol.next(instance, modeToken, taps));
     }
-    static void collapse(String instance) {
+    static void page(String instance) {
         if (!TriggerProtocol.validInstance(instance)) return;
-        request(TriggerProtocol.collapse(instance));
+        request(TriggerProtocol.page(instance));
     }
     private static String request(String command) {
         try (LocalSocket socket = new LocalSocket()) {

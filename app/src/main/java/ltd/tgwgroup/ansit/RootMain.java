@@ -48,7 +48,7 @@ public final class RootMain {
     private static final AnswerConversation conversation = new AnswerConversation();
     private static long modeToken;
     private static long modeSerial;
-    private static int scrollOffset;
+    private static int page;
     private static boolean collapsed;
     static final String CLIP_FILE = "answer-clip.txt";
     private record DisplayState(int width, int height, int rotation, int state, int layerStack, long physicalId, boolean locked) { }
@@ -194,9 +194,10 @@ public final class RootMain {
                         boolean accepted = next != null && next.instance().equals(serviceInstance)
                             && nextTurn(next.taps(), next.modeToken());
                         client.getOutputStream().write((accepted ? "OK\n" : "IGNORED\n").getBytes(StandardCharsets.UTF_8));
-                    } else if (cmd != null && cmd.startsWith(TriggerProtocol.COLLAPSE + " ")) {
-                        String instance = TriggerProtocol.parseCollapse(cmd);
-                        boolean accepted = instance != null && instance.equals(serviceInstance) && collapseTurn();
+                    } else if (cmd != null && (cmd.startsWith(TriggerProtocol.PAGE + " ")
+                        || cmd.startsWith(TriggerProtocol.LEGACY_COLLAPSE + " "))) {
+                        String instance = TriggerProtocol.parsePage(cmd);
+                        boolean accepted = instance != null && instance.equals(serviceInstance) && pageTurn();
                         client.getOutputStream().write((accepted ? "OK\n" : "IGNORED\n").getBytes(StandardCharsets.UTF_8));
                     } else if (uid == 0 && (TriggerProtocol.UriAction.NEXT.socketCommand.equals(cmd)
                         || TriggerProtocol.UriAction.NEXT_CONTEXT.socketCommand.equals(cmd))) {
@@ -259,21 +260,24 @@ public final class RootMain {
                     } else if (uid == 0 && "TOGGLE_EXPAND".equals(cmd)) {
                         synchronized (RootMain.class) {
                             collapsed = !collapsed;
-                            scrollOffset = 0;
+                            page = 0;
                             if (active && layer != null && shownText != null && displayedOn != null)
                                 show(shownText, displayedOn.width, displayedOn.height);
                         }
                         client.getOutputStream().write((collapsed ? "ANSIT_COLLAPSED\n" : "ANSIT_EXPANDED\n").getBytes(StandardCharsets.UTF_8));
                     } else if (uid == 0 && "SCROLL_UP".equals(cmd)) {
                         synchronized (RootMain.class) {
-                            scrollOffset = Math.max(0, scrollOffset - 200);
+                            page = Math.max(0, page - 1);
                             if (active && layer != null && shownText != null && displayedOn != null)
                                 show(shownText, displayedOn.width, displayedOn.height);
                         }
                         client.getOutputStream().write("OK\n".getBytes(StandardCharsets.UTF_8));
                     } else if (uid == 0 && "SCROLL_DOWN".equals(cmd)) {
                         synchronized (RootMain.class) {
-                            scrollOffset += 200;
+                            // A collapsed excerpt has no pages, so it must stay on the first one.
+                            if (collapsed) page = 0;
+                            else if (shownText != null && displayedOn != null)
+                                page = Math.min(pages(shownText, displayedOn.width, displayedOn.height) - 1, page + 1);
                             if (active && layer != null && shownText != null && displayedOn != null)
                                 show(shownText, displayedOn.width, displayedOn.height);
                         }
@@ -427,7 +431,7 @@ public final class RootMain {
     private static synchronized void cancel() {
         generation.incrementAndGet(); active = false; modeToken = 0;
         conversation.reset();
-        scrollOffset = 0; collapsed = false;
+        page = 0; collapsed = false;
         if (pendingCall != null) { pendingCall.cancel(); pendingCall = null; }
         if (pendingTask != null) { pendingTask.cancel(true); pendingTask = null; }
         hide();
@@ -470,11 +474,26 @@ public final class RootMain {
         return true;
     }
 
-    /** Single tap collapses or expands the displayed answer. */
-    private static synchronized boolean collapseTurn() {
+    /** Pages the given answer needs inside the saved overlay box. */
+    private static int pages(String text, int screenWidth, int screenHeight) {
+        OverlayConfig config;
+        try { config = OverlayConfig.read(new java.io.File(CONFIG_DIR, OverlayConfig.FILE_NAME)); }
+        catch (Exception invalid) { config = OverlayConfig.defaults(); }
+        OverlayConfig.Pixels bounds = config.pixels(screenWidth, screenHeight);
+        return AnswerPainter.pageCount(text, bounds.width(), bounds.height(), screenWidth, screenHeight);
+    }
+
+    /**
+     * Single tap turns to the next page, and wraps from the last page back to the first so the
+     * gesture always does something. A collapsed answer has no pages, so a tap expands it instead.
+     */
+    private static synchronized boolean pageTurn() {
         if (!active || stopping || layer == null || shownText == null || displayedOn == null) return false;
-        collapsed = !collapsed;
-        scrollOffset = 0;
+        if (collapsed) { collapsed = false; page = 0; }
+        else {
+            int total = pages(shownText, displayedOn.width, displayedOn.height);
+            page = total <= 1 ? 0 : (page + 1) % total;
+        }
         try { show(shownText, displayedOn.width, displayedOn.height); }
         catch (Exception drawing) { return false; }
         return true;
@@ -677,7 +696,7 @@ public final class RootMain {
     }
 
     private static synchronized void show(String text, int screenWidth, int screenHeight) throws Exception {
-        if (!text.equals(shownText)) { scrollOffset = 0; }
+        if (!text.equals(shownText)) { page = 0; }
         hide();
         Class<?> sc = Class.forName("android.view.SurfaceControl");
         Class<?> bc = Class.forName("android.view.SurfaceControl$Builder");
@@ -697,7 +716,7 @@ public final class RootMain {
         Canvas canvas = surface.lockHardwareCanvas();
         try {
             canvas.drawColor(Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR);
-            AnswerPainter.draw(canvas, text, width, height, screenWidth, screenHeight, config, scrollOffset, collapsed);
+            AnswerPainter.draw(canvas, text, width, height, screenWidth, screenHeight, config, page, collapsed);
         } finally { surface.unlockCanvasAndPost(canvas); }
         Object transaction = Class.forName("android.view.SurfaceControl$Transaction").getConstructor().newInstance();
         try {

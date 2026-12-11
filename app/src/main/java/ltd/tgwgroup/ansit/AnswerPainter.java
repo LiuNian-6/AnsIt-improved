@@ -9,22 +9,32 @@ import android.text.TextPaint;
 import android.text.TextUtils;
 
 /**
- * Shared text fitting, padding, stroke and scroll rendering for the editor preview
- * and the real root surface. Answers are never truncated; overflow scrolls instead.
+ * Shared text fitting, padding, stroke and paging for the editor preview and the real root surface.
+ * Answers are never truncated: the font shrinks to fit one page, and anything still too long is
+ * split into pages the user turns with a single tap.
  */
 final class AnswerPainter {
-    static final String SAMPLE = "答案预览\n\n这里会显示本次识屏的解答。\n\n拖动框体改变位置，拖动四角改变大小。背景透明度可以在下方调整。\n\n设置会保留，下次解答使用你保存的布局。\n\n超长答案会自动滚动，不再截断丢内容。";
+    static final String SAMPLE = "答案预览\n\n这里会显示本次识屏的解答。\n\n拖动框体改变位置，拖动四角改变大小。背景透明度可以在下方调整。\n\n设置会保留，下次解答使用你保存的布局。\n\n超长答案会分页显示，底部有页码。";
 
     /** Collapsed mode shows at most this many content lines. */
     static final int COLLAPSED_LINES = 3;
 
-    /** Backwards-compatible entry: expanded, scrolled to top. */
+    /** Smallest font size, in scale units, tried before an answer is split into pages. */
+    private static final int MIN_SIZE = 28;
+
+    /** Band reserved at the bottom for the page number, so it never overlaps the answer text. */
+    private static final float PAGE_FOOTER = 30f;
+
+    /** One fitted answer: its layout plus the geometry needed to page and draw it. */
+    private record Fit(StaticLayout layout, TextPaint paint, int textWidth, int textHeight, int pages) { }
+
+    /** Backwards-compatible entry: expanded, first page. */
     static void draw(Canvas canvas, String text, int width, int height, int screenWidth, int screenHeight, OverlayConfig config) {
         draw(canvas, text, width, height, screenWidth, screenHeight, config, 0, false);
     }
 
     static void draw(Canvas canvas, String text, int width, int height, int screenWidth, int screenHeight,
-                     OverlayConfig config, int scrollOffset, boolean collapsed) {
+                     OverlayConfig config, int page, boolean collapsed) {
         if (width < 1 || height < 1) return;
         float scale = Math.min(screenWidth, screenHeight) / 1200f;
         float paddingX = 34 * scale, paddingY = 24 * scale;
@@ -34,53 +44,88 @@ final class AnswerPainter {
         paint.setAlpha(config.backgroundAlpha());
         canvas.drawRoundRect(0, 0, width, height, 28 * scale, 28 * scale, paint);
 
-        int contentTop = 0;
-        int textWidth = Math.max(1, (int)(width - paddingX * 2));
-        int textHeight = Math.max(1, (int)(height - contentTop - paddingY * 2));
-
-        TextPaint fillPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        fillPaint.setTypeface(Typeface.DEFAULT);
-        fillPaint.setColor(Color.WHITE);
-
-        // Fit the font to the visible area without truncating: shrink first, then scroll.
-        StaticLayout layout = null;
-        int minSize = collapsed ? 30 : 28;
-        for (int size = 40; size >= minSize; size -= 2) {
-            fillPaint.setTextSize(size * scale);
-            layout = StaticLayout.Builder.obtain(text, 0, text.length(), fillPaint, textWidth)
-                .setIncludePad(false).setLineSpacing(6 * scale, 1).build();
-            if (collapsed ? layout.getLineCount() <= COLLAPSED_LINES : layout.getHeight() <= textHeight) break;
-        }
-        if (collapsed) {
-            fillPaint.setTextSize(Math.max(28, fillPaint.getTextSize() / scale) * scale);
-            layout = StaticLayout.Builder.obtain(text, 0, text.length(), fillPaint, textWidth)
-                .setIncludePad(false).setLineSpacing(6 * scale, 1)
-                .setMaxLines(COLLAPSED_LINES)
-                .setEllipsize(TextUtils.TruncateAt.END).build();
-        }
-
-        int maxScroll = Math.max(0, layout.getHeight() - textHeight);
-        int offset = Math.max(0, Math.min(scrollOffset, maxScroll));
+        Fit fit = fit(text, width, height, screenWidth, screenHeight, collapsed);
+        int current = Math.max(0, Math.min(page, fit.pages() - 1));
+        // The last page sticks to the bottom so it is never left half empty.
+        int maxOffset = Math.max(0, fit.layout().getHeight() - fit.textHeight());
+        int offset = Math.min(current * fit.textHeight(), maxOffset);
 
         int saved = canvas.save();
         try {
-            canvas.clipRect(0, contentTop, width, height);
-            canvas.translate(paddingX, contentTop + paddingY - offset);
+            canvas.clipRect(0, 0, width, height);
+            canvas.translate(paddingX, paddingY - offset);
             if (config.textStroke) {
-                TextPaint strokePaint = new TextPaint(fillPaint);
+                TextPaint strokePaint = new TextPaint(fit.paint());
                 strokePaint.setStyle(Paint.Style.STROKE);
                 strokePaint.setStrokeWidth(3 * scale);
                 strokePaint.setStrokeJoin(Paint.Join.ROUND);
                 strokePaint.setStrokeCap(Paint.Cap.ROUND);
                 strokePaint.setColor(Color.BLACK);
-                drawLayout(canvas, layout, text, strokePaint);
+                drawLayout(canvas, fit.layout(), text, strokePaint);
             }
-            drawLayout(canvas, layout, text, fillPaint);
+            drawLayout(canvas, fit.layout(), text, fit.paint());
         } finally { canvas.restoreToCount(saved); }
 
-        if (!collapsed && maxScroll > 0) {
-            drawScrollHint(canvas, width, height, scale, offset, maxScroll);
+        if (fit.pages() > 1) {
+            drawScrollHint(canvas, width, height, scale, offset, maxOffset);
+            drawPageNumber(canvas, width, height, scale, current + 1, fit.pages());
         }
+    }
+
+    /**
+     * Pages the text needs in this box, so the caller can wrap from the last page to the first.
+     * Must agree with {@link #draw}: both read the same fit.
+     */
+    static int pageCount(String text, int width, int height, int screenWidth, int screenHeight) {
+        if (width < 1 || height < 1) return 1;
+        return fit(text, width, height, screenWidth, screenHeight, false).pages();
+    }
+
+    private static Fit fit(String text, int width, int height, int screenWidth, int screenHeight, boolean collapsed) {
+        float scale = Math.min(screenWidth, screenHeight) / 1200f;
+        float paddingX = 34 * scale, paddingY = 24 * scale;
+        int textWidth = Math.max(1, (int)(width - paddingX * 2));
+        int fullHeight = Math.max(1, (int)(height - paddingY * 2));
+
+        TextPaint fillPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        fillPaint.setTypeface(Typeface.DEFAULT);
+        fillPaint.setColor(Color.WHITE);
+
+        if (collapsed) {
+            // Collapsed: a short ellipsized excerpt, never paged.
+            StaticLayout layout = null;
+            for (int size = 40; size >= 30; size -= 2) {
+                fillPaint.setTextSize(size * scale);
+                layout = layout(text, fillPaint, textWidth, scale).build();
+                if (layout.getLineCount() <= COLLAPSED_LINES) break;
+            }
+            fillPaint.setTextSize(Math.max(28, fillPaint.getTextSize() / scale) * scale);
+            layout = layout(text, fillPaint, textWidth, scale)
+                .setMaxLines(COLLAPSED_LINES)
+                .setEllipsize(TextUtils.TruncateAt.END).build();
+            return new Fit(layout, fillPaint, textWidth, fullHeight, 1);
+        }
+
+        // Expanded: shrink the font until one page holds the whole answer.
+        StaticLayout layout = null;
+        for (int size = 40; size >= MIN_SIZE; size -= 2) {
+            fillPaint.setTextSize(size * scale);
+            layout = layout(text, fillPaint, textWidth, scale).build();
+            if (layout.getHeight() <= fullHeight) break;
+        }
+        if (layout.getHeight() <= fullHeight) return new Fit(layout, fillPaint, textWidth, fullHeight, 1);
+
+        // Too long even at the smallest size: reserve the footer band, then page it.
+        int textHeight = Math.max(1, fullHeight - (int)(PAGE_FOOTER * scale));
+        fillPaint.setTextSize(MIN_SIZE * scale);
+        layout = layout(text, fillPaint, textWidth, scale).build();
+        int pages = Math.max(1, (layout.getHeight() + textHeight - 1) / textHeight);
+        return new Fit(layout, fillPaint, textWidth, textHeight, pages);
+    }
+
+    private static StaticLayout.Builder layout(String text, TextPaint paint, int textWidth, float scale) {
+        return StaticLayout.Builder.obtain(text, 0, text.length(), paint, textWidth)
+            .setIncludePad(false).setLineSpacing(6 * scale, 1);
     }
 
     /** Content height in pixels for the given text and width. */
@@ -91,10 +136,9 @@ final class AnswerPainter {
         TextPaint fillPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         fillPaint.setTypeface(Typeface.DEFAULT);
         StaticLayout layout = null;
-        for (int size = 40; size >= 28; size -= 2) {
+        for (int size = 40; size >= MIN_SIZE; size -= 2) {
             fillPaint.setTextSize(size * scale);
-            layout = StaticLayout.Builder.obtain(text, 0, text.length(), fillPaint, textWidth)
-                .setIncludePad(false).setLineSpacing(6 * scale, 1).build();
+            layout = layout(text, fillPaint, textWidth, scale).build();
             if (layout.getHeight() <= Integer.MAX_VALUE / 2) break;
         }
         return layout == null ? 0 : layout.getHeight();
@@ -106,6 +150,17 @@ final class AnswerPainter {
             if (start >= end) continue;
             canvas.drawText(text, start, end, layout.getLineLeft(i), layout.getLineBaseline(i), paint);
         }
+    }
+
+    /** Page number in the reserved footer band, e.g. {@code 1/10}. */
+    private static void drawPageNumber(Canvas canvas, int width, int height, float scale, int page, int pages) {
+        TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        paint.setTypeface(Typeface.DEFAULT);
+        paint.setColor(Color.WHITE);
+        paint.setAlpha(170);
+        paint.setTextSize(18 * scale);
+        paint.setTextAlign(Paint.Align.CENTER);
+        canvas.drawText(page + "/" + pages, width / 2f, height - 10 * scale, paint);
     }
 
     private static void drawScrollHint(Canvas canvas, int width, int height, float scale,

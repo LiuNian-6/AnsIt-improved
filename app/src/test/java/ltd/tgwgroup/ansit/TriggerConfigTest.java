@@ -85,13 +85,16 @@ public class TriggerConfigTest {
         assertThrows(IllegalArgumentException.class, () -> TriggerProtocol.next("nonce-123", 1, 1));
         assertThrows(IllegalArgumentException.class, () -> TriggerProtocol.next("nonce-123", 1, 4));
     }
-    @Test public void collapsePacketIsExactAndScoped() {
-        assertEquals("TRIGGER_COLLAPSE nonce-123", TriggerProtocol.collapse("nonce-123"));
-        assertEquals("nonce-123", TriggerProtocol.parseCollapse("TRIGGER_COLLAPSE nonce-123"));
-        for (String line : new String[]{null, "", "TRIGGER_COLLAPSE", "TRIGGER_COLLAPSE nonce/123",
-            "TRIGGER_COLLAPSE nonce-123 extra", "TRIGGER_NEXT nonce-123 42 double"})
-            assertNull(TriggerProtocol.parseCollapse(line));
-        assertThrows(IllegalArgumentException.class, () -> TriggerProtocol.collapse("nonce/123"));
+    @Test public void pagePacketIsExactAndScoped() {
+        assertEquals("TRIGGER_PAGE nonce-123", TriggerProtocol.page("nonce-123"));
+        assertEquals("nonce-123", TriggerProtocol.parsePage("TRIGGER_PAGE nonce-123"));
+        // A SystemUI hook that has not been restarted since the paging change still sends this.
+        assertEquals("nonce-123", TriggerProtocol.parsePage("TRIGGER_COLLAPSE nonce-123"));
+        for (String line : new String[]{null, "", "TRIGGER_PAGE", "TRIGGER_PAGE nonce/123",
+            "TRIGGER_PAGE nonce-123 extra", "TRIGGER_NEXT nonce-123 42 double",
+            "TRIGGER_COLLAPSE nonce-123 extra", "TRIGGER_COLLAPSE nonce/123"})
+            assertNull(TriggerProtocol.parsePage(line));
+        assertThrows(IllegalArgumentException.class, () -> TriggerProtocol.page("nonce/123"));
     }
     @Test public void scopedCommandsCannotMatchAnotherServiceEpoch() {
         assertTrue(TriggerProtocol.current("TOGGLE epoch-a", "TOGGLE ", "epoch-a"));

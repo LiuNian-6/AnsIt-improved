@@ -284,10 +284,10 @@ public final class TriggerHook implements IXposedHookLoadPackage, IXposedHookZyg
             if (!claim) return;
             int taps = Math.min(3, chain.size());
             TriggerProtocol.Ready ready = last.ready;
-            boolean collapse = taps == 1;
+            boolean single = taps == 1;
             io.execute(() -> {
                 if (!gate.allowed(last.gateRevision, ready.instance())) return;
-                if (collapse) TriggerClient.collapse(ready.instance());
+                if (single) TriggerClient.page(ready.instance());
                 else TriggerClient.next(ready.instance(), ready.modeToken(), taps);
             });
         }
