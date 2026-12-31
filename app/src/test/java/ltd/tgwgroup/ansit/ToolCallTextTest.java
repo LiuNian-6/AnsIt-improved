@@ -160,4 +160,40 @@ public class ToolCallTextTest {
             assertEquals(2, model.getRequestCount());
         }
     }
+
+    @Test public void hardAngleBracketFilterRemovesAllToolTagVariantsAndKeepsInnerAnswerText() {
+        // Self-closing tag must not swallow subsequent text.
+        String selfClosing = "答案：A\n" + tag("tool_calls/").substring(0, tag("tool_calls/").length() - 1) + "/>";
+        assertEquals("答案：A", LlmCall.splitReasoning("答案：A\n<tool_calls/>", "").answer());
+        assertEquals("答案：A", LlmCall.splitReasoning("答案：A\n" + LT + "tool_calls/>", "").answer());
+
+        // Attributes + mismatched plural open / singular close + space before close bracket.
+        String attr = "选 B" + LT + "tool_calls id=\"1\">{\"query\":\"x\"}" + LT + "/tool_calls > 说明：无";
+        assertEquals("选 B 说明：无", LlmCall.splitReasoning(attr, "").answer());
+
+        // HTML-escaped angle brackets and full-width brackets.
+        String escaped = "答案 C &lt;tool_calls&gt;{\"a\":1}&lt;/tool_calls&gt;";
+        assertEquals("答案 C", LlmCall.splitReasoning(escaped, "").answer());
+        String fullWidth = "答案 D ＜tool_calls＞secret＜/tool_calls＞";
+        assertEquals("答案 D", LlmCall.splitReasoning(fullWidth, "").answer());
+
+        // Unclosed tool tag with no '>' at all.
+        String noGt = "答案 E\n" + LT + "tool_calls\n{\"name\":\"web_search\",\"arguments\":{\"query\":\"abc\"}}";
+        assertEquals("答案 E", LlmCall.splitReasoning(noGt, "").answer());
+
+        // Generic answer wrapper tags are removed while their inner answer text survives.
+        assertEquals("1.B  2.D", LlmCall.splitReasoning(tag("answer") + "1.B  2.D" + closeTag("answer"), "").answer());
+
+        // Unknown tags like <tool_calls_extra> still have their brackets/tags removed.
+        String unknown = LlmCall.splitReasoning("值 " + LT + "tool_calls_extra>2" + closeTag("tool_calls_extra"), "").answer();
+        assertFalse(unknown.contains("<"));
+
+        // Math inequalities without tag-like start are preserved.
+        assertEquals("条件 a < b 且 x<5", LlmCall.splitReasoning("条件 a < b 且 x<5", "").answer());
+
+        // Reasoning text also gets angle-bracket tool markup cleaned for live display.
+        LlmCall.Result r = LlmCall.splitReasoning("1.A", "思考" + tag("tool_calls") + "内部工具调用" + closeTag("tool_calls"));
+        assertEquals("1.A", r.answer());
+        assertFalse(r.reasoning().contains("<"));
+    }
 }

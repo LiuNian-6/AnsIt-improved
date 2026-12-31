@@ -73,10 +73,16 @@ final class ToolCallText {
     private static final Pattern PY_QUERY = Pattern.compile("query\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')");
 
     /** Removes tool-call markup (including unclosed tail blocks during streaming) from answer text. */
-    static String strip(String content) { return parse(content).text; }
+    static String strip(String content) { return stripAngleTags(parse(content).text); }
+
+    private static String normalizeBrackets(String value) {
+        return value.replace("&lt;", "<").replace("&gt;", ">").replace("&#60;", "<").replace("&#62;", ">")
+            .replace('＜', '<').replace('＞', '>');
+    }
 
     static Parsed parse(String content) {
-        String raw = content == null ? "" : content;
+        // Normalize bracket entities/full-width forms up front so escaped tool blocks are recognized as blocks.
+        String raw = normalizeBrackets(content == null ? "" : content);
         StringBuilder clean = new StringBuilder(raw.length());
         List<Call> calls = new ArrayList<>();
         boolean blockMatched = false;
@@ -102,15 +108,29 @@ final class ToolCallText {
             clean.append(raw, pos, next);
             blockMatched = true;
             String openTag = raw.substring(next, bodyStart);
-            String closeTag = isInvoke ? "</invoke>" : hit.close;
-            int closeIdx = raw.indexOf(closeTag, bodyStart);
+            if (openTag.endsWith("/>") || openTag.trim().endsWith("/>")) {
+                // Self-closing tag such as <tool_calls/> must not swallow following answer text.
+                pos = bodyStart;
+                continue;
+            }
+            String[] closeCandidates = closeCandidates(isInvoke ? "</invoke>" : hit.close);
+            int closeIdx = -1, closeEnd = 0;
+            for (String candidate : closeCandidates) {
+                int endPos = closeTagEnd(raw, candidate, bodyStart);
+                if (endPos >= 0) {
+                    int startPos = endPos - candidate.length();
+                    // Find actual start by lastIndexOf before endPos to handle internal spacing safely.
+                    startPos = raw.lastIndexOf(candidate.substring(0, candidate.length() - 1), endPos - 1);
+                    if (closeIdx < 0 || startPos < closeIdx) { closeIdx = startPos; closeEnd = endPos; }
+                }
+            }
             String body;
             if (closeIdx < 0) {
                 body = raw.substring(bodyStart);
                 pos = raw.length();
             } else {
                 body = raw.substring(bodyStart, closeIdx);
-                pos = closeIdx + closeTag.length();
+                pos = closeEnd;
             }
             boolean isWrapper = !isInvoke && (hit.open.equals("<tool_calls") || hit.open.equals("<function_calls")
                 || hit.open.equals("<｜tool▁calls▁begin｜>") || hit.open.equals("<|tool_calls_section_begin|>"));
@@ -143,9 +163,33 @@ final class ToolCallText {
         int idx = raw.indexOf(openPrefix, from);
         while (idx >= 0) {
             int after = idx + openPrefix.length();
-            // Must be followed by '>' or whitespace so "<tool_call" does not match "<tool_calls".
-            if (after < raw.length() && (raw.charAt(after) == '>' || Character.isWhitespace(raw.charAt(after)))) return idx;
+            // Must be followed by '>', '/', or whitespace so "<tool_call" does not match "<tool_calls".
+            if (after < raw.length()) {
+                char c = raw.charAt(after);
+                if (c == '>' || c == '/' || Character.isWhitespace(c) || Character.isSpaceChar(c)) return idx;
+            }
             idx = raw.indexOf(openPrefix, idx + 1);
+        }
+        return -1;
+    }
+
+    private static String[] closeCandidates(String closeTag) {
+        if (closeTag.equals("</tool_call>")) return new String[]{"</tool_call>", "</tool_calls>"};
+        if (closeTag.equals("</tool_calls>")) return new String[]{"</tool_calls>", "</tool_call>"};
+        if (closeTag.equals("</function_call>")) return new String[]{"</function_call>", "</function_calls>"};
+        if (closeTag.equals("</function_calls>")) return new String[]{"</function_calls>", "</function_call>"};
+        return new String[]{closeTag};
+    }
+
+    /** Finds closing tag position allowing optional spaces before '>', e.g. "</tool_calls >". */
+    private static int closeTagEnd(String raw, String candidate, int from) {
+        String bare = candidate.substring(0, candidate.length() - 1); // drop '>'
+        int idx = raw.indexOf(bare, from);
+        while (idx >= 0) {
+            int p = idx + bare.length();
+            while (p < raw.length() && raw.charAt(p) == ' ') p++;
+            if (p < raw.length() && raw.charAt(p) == '>') return p + 1;
+            idx = raw.indexOf(bare, idx + 1);
         }
         return -1;
     }
@@ -369,5 +413,54 @@ final class ToolCallText {
         String s = value.trim();
         if (s.endsWith(",")) s = s.substring(0, s.length() - 1).trim();
         return s;
+    }
+
+    /**
+     * Hard fallback filter requested for models that still emit raw angle-bracket tags:
+     * removes every tag-like &lt;...&gt; token (attributes, self-closing, full-width ＜＞, HTML entities).
+     * Content inside non-tool tags such as &lt;answer&gt;...&lt;/answer&gt; is kept (only the tags are stripped);
+     * tool/function blocks and their bodies are removed. Plain math like "a &lt; b" or "x&lt;5" is preserved.
+     */
+    static String stripAngleTags(String input) {
+        if (input == null || input.isEmpty()) return input == null ? "" : input;
+        String s = input.replace("&lt;", "<").replace("&gt;", ">").replace("&#60;", "<").replace("&#62;", ">");
+        StringBuilder out = new StringBuilder(s.length());
+        int i = 0;
+        while (i < s.length()) {
+            char c = s.charAt(i);
+            if (c != '<' && c != '＜') { out.append(c); i++; continue; }
+            if (i + 1 >= s.length() || !isTagStartChar(s.charAt(i + 1))) {
+                out.append(c); i++; continue;
+            }
+            // Tag-like '<'. Scan for its closing '>' without crossing into another '<'.
+            int end = -1;
+            for (int j = i + 1; j < s.length() && j - i <= 2000; j++) {
+                char cj = s.charAt(j);
+                if (cj == '>' || cj == '＞') { end = j; break; }
+                if (cj == '<' || cj == '＜') break;
+            }
+            if (end < 0) {
+                String tail = s.substring(i + 1, Math.min(s.length(), i + 16)).toLowerCase(java.util.Locale.ROOT);
+                if (tail.startsWith("tool") || tail.startsWith("/tool") || tail.startsWith("function") || tail.startsWith("｜tool")) {
+                    // Unclosed tool tag with no '>' anywhere ahead: drop the tool tag tail entirely.
+                    break;
+                }
+                // Stray '<' that never closes: drop just the bracket, keep readable text after it.
+                i++;
+                continue;
+            }
+            i = end + 1;
+        }
+        return out.toString();
+    }
+
+    private static boolean isTagStartChar(char c) {
+        return Character.isLetter(c) || c == '/' || c == '!' || c == '?' || c == '|' || c == '｜';
+    }
+
+    /** Cleans reasoning text for live thinking display as well. */
+    static String cleanReasoning(String reasoning) {
+        if (reasoning == null || reasoning.isEmpty()) return "";
+        return stripAngleTags(reasoning).trim();
     }
 }

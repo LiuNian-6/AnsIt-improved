@@ -351,7 +351,7 @@ final class LlmCall {
             cleaned = cleaned.substring(orphanClose + 8);
         }
         String reasoning = joinReasoning(reasoningField, tags.toString());
-        return new Result(ToolCallText.strip(cleaned).trim(), capReasoning(reasoning));
+        return new Result(ToolCallText.strip(cleaned).trim(), capReasoning(ToolCallText.cleanReasoning(reasoning)));
     }
 
     private static void appendReasoning(StringBuilder target, String addition) {
