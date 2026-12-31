@@ -9,6 +9,13 @@ public class AnsItErrorTest {
         assertTrue(e instanceof AnsItError.Network);
         assertTrue(e.toUserMessage().contains("网络"));
     }
+    @Test public void apiResponseTimeoutAndDropDoNotBlameNetworkConnectivity() {
+        AnsItError timeout = AnsItError.classify(new LlmCall.Failure("模型接口响应超时（模型可能仍在后台生成），请重试或开启思考过程可视化"));
+        assertEquals("模型接口响应超时（模型可能仍在后台生成），请重试或开启思考过程可视化", timeout.toUserMessage());
+        AnsItError drop = AnsItError.classify(new LlmCall.Failure("模型接口响应传输中断（模型可能仍在后台生成），请重试"));
+        assertFalse(drop.toUserMessage().contains("网络连接失败"));
+        assertEquals("模型接口响应传输中断（模型可能仍在后台生成），请重试", drop.toUserMessage());
+    }
     @Test public void authErrorsMapToApiAuth() {
         AnsItError e = AnsItError.classify(new LlmCall.Failure("模型接口认证或访问失败，请检查对应的 API Key 和权限（HTTP 401）"));
         assertTrue(e instanceof AnsItError.Api);

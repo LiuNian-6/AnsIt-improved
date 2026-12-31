@@ -11,7 +11,9 @@ public abstract sealed class AnsItError permits AnsItError.Network, AnsItError.A
     public static final class Network extends AnsItError {
         public Network(String detail) { super(detail); }
         @Override public String toUserMessage() {
-            return detail == null ? "网络连接失败，请检查网络后重试" : "网络连接失败：" + detail;
+            if (detail == null) return "网络连接失败，请检查网络后重试";
+            // Already-localized messages from LlmCall describe timeouts or mid-response drops, not a dead network.
+            return detail.matches("(?s).*[\\u4e00-\\u9fff].*") ? detail : "网络连接失败：" + detail;
         }
     }
 
@@ -79,10 +81,9 @@ public abstract sealed class AnsItError permits AnsItError.Network, AnsItError.A
                 return new Api(Api.Kind.RATE_LIMIT, msg);
             if (msg.contains("余额") || msg.contains("HTTP 402"))
                 return new Api(Api.Kind.BALANCE, msg);
-            if (msg.contains("超时"))
-                return new Network(msg);
-            if (msg.contains("连接失败"))
-                return new Network(msg);
+            if (msg.contains("超时")) return new Network(msg);
+            if (msg.contains("传输中断") || msg.contains("中途断开")) return new Unknown(msg);
+            if (msg.contains("连接失败")) return new Network(msg);
             if (msg.contains("返回格式"))
                 return new Api(Api.Kind.INVALID_RESPONSE, msg);
             if (msg.contains("HTTP 5"))

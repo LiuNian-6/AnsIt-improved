@@ -36,8 +36,6 @@ public final class RootMain {
     private static Surface surface;
     private static boolean active;
     private static String shownText;
-    private static String answerBody;
-    private static String thinkingBody = "";
     private static final java.io.File CONFIG_DIR = new java.io.File("/data/user/0/" + BuildConfig.APPLICATION_ID + "/files");
     private static LlmCall pendingCall;
     private static java.util.concurrent.Future<?> pendingTask;
@@ -51,6 +49,7 @@ public final class RootMain {
     private static long modeToken;
     private static long modeSerial;
     private static int page;
+    private static int surfaceWidth, surfaceHeight;
     private static boolean collapsed;
     static final String CLIP_FILE = "answer-clip.txt";
     private record DisplayState(int width, int height, int rotation, int state, int layerStack, long physicalId, boolean locked) { }
@@ -224,7 +223,6 @@ public final class RootMain {
                             if (active && layer != null && shownText != null && displayedOn != null) {
                                 DisplayState now = displayState();
                                 if (!now.equals(displayedOn) || now.locked || now.state != 2) cancel();
-                                else if (answerBody != null) showCurrentAnswer(now.width, now.height);
                                 else show(shownText, now.width, now.height);
                             }
                         }
@@ -435,7 +433,6 @@ public final class RootMain {
         generation.incrementAndGet(); active = false; modeToken = 0;
         conversation.reset();
         page = 0; collapsed = false;
-        answerBody = null; thinkingBody = "";
         if (pendingCall != null) { pendingCall.cancel(); pendingCall = null; }
         if (pendingTask != null) { pendingTask.cancel(true); pendingTask = null; }
         hide();
@@ -516,7 +513,6 @@ public final class RootMain {
         if (keepContext && (conversation.full() || conversation.limitReached())) {
             conversation.markFull();
             try {
-                answerBody = null; thinkingBody = "";
                 show("上下文已满", displayedOn.width, displayedOn.height);
                 System.out.println("CONTEXT_FULL " + modeToken);
             } catch (Exception drawing) { cancel(); }
@@ -555,14 +551,30 @@ public final class RootMain {
                     System.out.println("TRIGGER_FRAME " + request + " " + diagnostic);
                 }
                 List<JSONObject> history;
+                final int screenWidth = bitmap.getWidth(), screenHeight = bitmap.getHeight();
+                final boolean showThinking = overlayConfig().showThinking;
+                LlmCall.Progress progress = null;
                 synchronized (RootMain.class) {
                     if (!active || generation.get() != request) return;
-                    answerBody = null; thinkingBody = "";
-                    show("正在解答…", bitmap.getWidth(), bitmap.getHeight());
+                    show(showThinking ? ThinkingDisplay.THINKING_STATUS : "正在解答…", screenWidth, screenHeight);
                     history = keepContext ? conversation.snapshot() : Collections.emptyList();
                     System.out.println("REQUEST " + request + (keepContext ? " context" : " fresh"));
                 }
-                LlmCall.Result outcome = api.answerDetailed(config, search, base64, encoded.mimeType(), history, prompt);
+                if (showThinking) {
+                    final long capturedRequest = request;
+                    progress = (thinking, answer) -> {
+                        try {
+                            synchronized (RootMain.class) {
+                                if (!active || generation.get() != capturedRequest) return;
+                                boolean hasAnswer = answer != null && !answer.isBlank();
+                                String text = hasAnswer ? ThinkingDisplay.liveAnswer(answer) : ThinkingDisplay.liveThinking(thinking);
+                                if (text.equals(shownText)) return;
+                                showLive(text, screenWidth, screenHeight, !hasAnswer);
+                            }
+                        } catch (Exception drawFailure) { /* Live preview is best-effort and never fails the answer. */ }
+                    };
+                }
+                LlmCall.Result outcome = api.answerDetailed(config, search, base64, encoded.mimeType(), history, prompt, progress);
                 String result = outcome.answer();
                 synchronized (RootMain.class) {
                     if (active && generation.get() == request) {
@@ -573,9 +585,9 @@ public final class RootMain {
                             // the answer and a content fingerprint of the frame are recorded.
                             answerHistory.append("", result, AnswerHistory.fingerprint(base64));
                         } catch (Exception historyFailure) { /* History is best-effort */ }
-                        answerBody = result;
-                        thinkingBody = outcome.reasoning();
-                        showCurrentAnswer(bitmap.getWidth(), bitmap.getHeight());
+                        // Thinking is only shown live during reasoning; the finished overlay keeps only the answer.
+                        page = 0;
+                        show(result, screenWidth, screenHeight);
                         System.out.println("SHOWN " + request);
                     }
                 }
@@ -584,7 +596,7 @@ public final class RootMain {
                     if (active && generation.get() == request) {
                         conversation.markFull();
                         try {
-                            answerBody = null; thinkingBody = "";
+                            page = 0;
                             show("上下文已满", displayedOn.width, displayedOn.height);
                             System.out.println("CONTEXT_FULL " + request);
                         } catch (Exception drawing) { cancel(); }
@@ -596,7 +608,7 @@ public final class RootMain {
                     if (active && generation.get() == request) {
                         String message = AnsItError.classify(t).toUserMessage();
                         try {
-                            answerBody = null; thinkingBody = "";
+                            page = 0;
                             show(message, displayedOn.width, displayedOn.height);
                             System.out.println("ERROR " + request);
                         } catch (Exception drawing) { cancel(); }
@@ -713,9 +725,25 @@ public final class RootMain {
         catch (Exception invalid) { return OverlayConfig.defaults(); }
     }
 
-    /** Redraws the current result with the saved thinking visibility setting; context keeps clean answer only. */
-    private static void showCurrentAnswer(int screenWidth, int screenHeight) throws Exception {
-        show(ThinkingDisplay.format(answerBody, thinkingBody, overlayConfig().showThinking), screenWidth, screenHeight);
+    /** Reuses the existing overlay surface so 5Hz live thinking redraws never flicker or drop the layer. */
+    private static synchronized void showLive(String text, int screenWidth, int screenHeight, boolean followBottom) throws Exception {
+        OverlayConfig config = overlayConfig();
+        if (!config.showThinking || displayedOn == null) return;
+        OverlayConfig.Pixels bounds = config.pixels(screenWidth, screenHeight);
+        boolean reusable = surface != null && layer != null
+            && surfaceWidth == bounds.width() && surfaceHeight == bounds.height();
+        if (reusable) {
+            Canvas canvas = surface.lockHardwareCanvas();
+            try {
+                canvas.drawColor(Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR);
+                AnswerPainter.draw(canvas, text, bounds.width(), bounds.height(), screenWidth, screenHeight,
+                    config, followBottom ? Integer.MAX_VALUE : 0, false);
+            } finally { surface.unlockCanvasAndPost(canvas); }
+            shownText = text;
+        } else {
+            if (!followBottom) page = 0;
+            show(text, screenWidth, screenHeight);
+        }
     }
 
     private static synchronized void show(String text, int screenWidth, int screenHeight) throws Exception {
@@ -736,6 +764,7 @@ public final class RootMain {
         call(builder, "setFlags", new Class<?>[]{int.class}, 0x40);
         layer = call(builder, "build", new Class<?>[0]);
         surface = Surface.class.getConstructor(sc).newInstance(layer);
+        surfaceWidth = width; surfaceHeight = height;
         Canvas canvas = surface.lockHardwareCanvas();
         try {
             canvas.drawColor(Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR);
@@ -755,6 +784,7 @@ public final class RootMain {
 
     private static synchronized void hide() {
         shownText = null;
+        surfaceWidth = 0; surfaceHeight = 0;
         if (surface != null) { surface.release(); surface = null; }
         if (layer != null) {
             try {

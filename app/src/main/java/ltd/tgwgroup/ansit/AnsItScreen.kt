@@ -289,8 +289,8 @@ private fun DisplaySettingsCard(state: MainState, onShowThinkingChange: (Boolean
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(end = 16.dp)) {
                     Text("思考过程可视化", style = MaterialTheme.typography.bodyLarge)
-                    Text("在答案上方显示模型思考过程（reasoning_content 或 <think> 内容），超长时同样分页显示；" +
-                        "模型未返回思考内容时只显示答案，不影响连续答题上下文。",
+                    Text("思考阶段实时流式显示模型推理过程，思考完成后仅保留最终答案；" +
+                        "需模型接口支持流式输出（SSE），模型未返回思考内容时直接显示答案。",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(checked = state.overlay.showThinking, onCheckedChange = onShowThinkingChange,

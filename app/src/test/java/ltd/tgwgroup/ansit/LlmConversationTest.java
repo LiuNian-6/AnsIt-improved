@@ -51,7 +51,9 @@ public class LlmConversationTest {
             assertTrue(system.contains("先列完所有答案，再补充说明"));
             assertTrue(system.contains("短答案优先同行排列"));
             assertTrue(system.contains("默认省略解析"));
-            assertTrue(system.contains("120 个汉字以内为目标"));
+            assertTrue(system.contains("100 字以内为目标"));
+            assertTrue(system.contains("严禁开场白、题干复述"));
+            assertTrue(system.contains("不展开多步推导"));
             assertEquals(LlmCall.FRESH_QUESTION, messages.getJSONObject(1).getJSONArray("content")
                 .getJSONObject(0).getString("text"));
         }

@@ -5,7 +5,7 @@ AnsIt：Android AI 答题助手（Root + LSPosed），对目标应用零注入�
 ## 构建与测试
 
 - JDK 20（Zulu）、Android SDK 35、Gradle wrapper 9.8.2
-- 测试：`./gradlew app:testDebugUnitTest`，必须保持全绿（252 项）。勿跑 `testReleaseUnitTest`（`ui-test-manifest` 仅 debug 实现，release 变体 UI 测试必挂）
+- 测试：`./gradlew app:testDebugUnitTest`，必须保持全绿（257 项）。勿跑 `testReleaseUnitTest`（`ui-test-manifest` 仅 debug 实现，release 变体 UI 测试必挂）
 - 本地 Release 构建：`ANDROID_RELEASE_SIGNING_PROPERTIES=<signing.properties 路径> ./gradlew app:assembleRelease`
 
 ## 架构要点
