@@ -5,7 +5,7 @@ AnsIt：Android AI 答题助手（Root + LSPosed），对目标应用零注入�
 ## 构建与测试
 
 - JDK 20（Zulu）、Android SDK 35、Gradle wrapper 9.8.2
-- 测试：`./gradlew app:testDebugUnitTest`，必须保持全绿（237 项）。勿跑 `testReleaseUnitTest`（`ui-test-manifest` 仅 debug 实现，release 变体 UI 测试必挂）
+- 测试：`./gradlew app:testDebugUnitTest`，必须保持全绿（252 项）。勿跑 `testReleaseUnitTest`（`ui-test-manifest` 仅 debug 实现，release 变体 UI 测试必挂）
 - 本地 Release 构建：`ANDROID_RELEASE_SIGNING_PROPERTIES=<signing.properties 路径> ./gradlew app:assembleRelease`
 
 ## 架构要点
@@ -37,11 +37,11 @@ GitHub Releases 页按 `created_at` **倒序**展示（新→旧）。命名与�
 
 | 项 | 规则 | 示例 |
 | --- | --- | --- |
-| tag | `Beta<主版本>.<次版本>`，数字严格递增；固定大写 `B`，不带 `v`、不带空格 | `Beta1.5` → `Beta2.0` |
-| `versionName` | 去掉 `Beta` 前缀后追加 `-beta`，与 tag 一一对应 | `Beta2.0` ↔ `2.0-beta` |
-| `versionCode` | 整数，每次发布 +1，只增不减 | `22` |
-| Release 标题 | `AnsIt <tag>` | `AnsIt Beta2.0` |
-| 产物 | `AnsIt-<tag>.apk` / `.sha256` | `AnsIt-Beta2.0.apk` |
+| tag | `Beta<主版本>.<次版本>`，数字严格递增；固定大写 `B`，不带 `v`、不带空格 | `Beta2.0` → `Beta2.1` |
+| `versionName` | 去掉 `Beta` 前缀后追加 `-beta`，与 tag 一一对应 | `Beta2.1` ↔ `2.1-beta` |
+| `versionCode` | 整数，每次发布 +1，只增不减 | `23` |
+| Release 标题 | `AnsIt <tag>` | `AnsIt Beta2.1` |
+| 产物 | `AnsIt-<tag>.apk` / `.sha256` | `AnsIt-Beta2.1.apk` |
 
 ### 排序红线
 

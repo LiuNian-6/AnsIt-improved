@@ -44,6 +44,11 @@ final class LlmCall {
         使用搜索资料时，在答案末尾简短列出所用来源名称与链接。没有结果或搜索失败时说明局限，不伪造来源。
         """;
     private static final int MAX_SEARCHES = 3, MAX_ROUNDS = 4;
+    /** Upper bound on extracted thinking text so huge reasoning blobs stay safe to lay out. */
+    static final int MAX_REASONING_CHARS = 64_000;
+
+    /** Final answer text (with thinking markup removed) plus the extracted thinking process. */
+    record Result(String answer, String reasoning) { }
     private volatile boolean cancelled;
     private volatile HttpURLConnection connection;
     private volatile long deadline = Long.MAX_VALUE;
@@ -69,6 +74,18 @@ final class LlmCall {
     }
     String answer(ApiConfig config, SearchConfig search, String base64, String mimeType, java.util.List<JSONObject> history,
                   AnswerPromptConfig prompt) throws Exception {
+        return answerDetailed(config, search, base64, mimeType, history, prompt).answer();
+    }
+    Result answerDetailed(ApiConfig config, SearchConfig search, String base64Png, java.util.List<JSONObject> history,
+                          AnswerPromptConfig prompt) throws Exception {
+        return answerDetailed(config, search, base64Png, "image/png", history, prompt);
+    }
+    Result answerDetailed(ApiConfig config, WebSearch search, String base64Png, java.util.List<JSONObject> history)
+            throws Exception {
+        return answerImage(config, base64Png, search, history, AnswerPromptConfig.DEFAULT);
+    }
+    Result answerDetailed(ApiConfig config, SearchConfig search, String base64, String mimeType,
+                          java.util.List<JSONObject> history, AnswerPromptConfig prompt) throws Exception {
         check();
         return answerImage(config, base64, mimeType, search.enabled ? search.client(this) : null, history, prompt);
     }
@@ -85,13 +102,13 @@ final class LlmCall {
         return answerImage(config, base64Png, search, java.util.Collections.emptyList());
     }
     String answerImage(ApiConfig config, String base64Png, WebSearch search, java.util.List<JSONObject> history) throws Exception {
-        return answerImage(config, base64Png, search, history, AnswerPromptConfig.DEFAULT);
+        return answerImage(config, base64Png, search, history, AnswerPromptConfig.DEFAULT).answer();
     }
-    private String answerImage(ApiConfig config, String base64Png, WebSearch search, java.util.List<JSONObject> history,
+    private Result answerImage(ApiConfig config, String base64Png, WebSearch search, java.util.List<JSONObject> history,
                                AnswerPromptConfig prompt) throws Exception {
         return answerImage(config, base64Png, "image/png", search, history, prompt);
     }
-    private String answerImage(ApiConfig config, String base64, String mimeType, WebSearch search, java.util.List<JSONObject> history,
+    private Result answerImage(ApiConfig config, String base64, String mimeType, WebSearch search, java.util.List<JSONObject> history,
                                AnswerPromptConfig prompt) throws Exception {
         check(); deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(120);
         boolean continued = history != null && !history.isEmpty();
@@ -106,13 +123,19 @@ final class LlmCall {
         messages.put(imageMessage(base64, question, mimeType));
         int searches = 0;
         boolean searchFailed = false;
+        StringBuilder reasoning = new StringBuilder();
         for (int round = 0; round < MAX_ROUNDS; round++) {
             JSONObject request = base(config, messages);
             boolean maySearch = search != null && searches < MAX_SEARCHES && !searchFailed && round < MAX_ROUNDS - 1;
             if (search != null) request.put("tools", searchTools()).put("tool_choice", maySearch ? "auto" : "none");
             JSONObject message = message(post(config.endpoint, config.key, request, false, 90_000));
+            Result parsed = splitReasoning(contentText(message), reasoningField(message));
+            appendReasoning(reasoning, parsed.reasoning());
             JSONArray calls = message.optJSONArray("tool_calls");
-            if (calls == null || calls.length() == 0) return text(message);
+            if (calls == null || calls.length() == 0) {
+                if (parsed.answer().isEmpty()) throw new Failure("模型未返回文字答案，请检查是否支持图像输入");
+                return new Result(parsed.answer(), capReasoning(reasoning.toString()));
+            }
             if (search == null || !maySearch) throw new Failure("模型未完成最终解答，请确认模型支持标准工具调用");
             if (calls.length() > 8) throw new Failure("模型单轮工具调用数量异常，请重试");
             HashSet<String> ids = new HashSet<>();
@@ -221,19 +244,80 @@ final class LlmCall {
         catch (org.json.JSONException invalid) { throw new Failure("返回格式不符合 Chat Completions 接口"); }
     }
     private static String text(JSONObject message) throws Failure {
-        Object content = message.opt("content"); String answer;
-        if (content instanceof String value) answer = value;
-        else if (content instanceof JSONArray parts) {
+        String answer = splitReasoning(contentText(message), "").answer();
+        if (answer.isEmpty()) throw new Failure("模型未返回文字答案，请检查是否支持图像输入");
+        return answer;
+    }
+    private static String contentText(JSONObject message) {
+        Object content = message.opt("content");
+        if (content instanceof String value) return value;
+        if (content instanceof JSONArray parts) {
             StringBuilder value = new StringBuilder();
             for (int i = 0; i < parts.length(); i++) {
                 JSONObject part = parts.optJSONObject(i);
                 if (part != null && part.has("text")) value.append(part.optString("text")).append('\n');
             }
-            answer = value.toString();
-        } else answer = message.optString("refusal", "");
-        answer = answer.trim();
-        if (answer.isEmpty()) throw new Failure("模型未返回文字答案，请检查是否支持图像输入");
-        return answer;
+            return value.toString();
+        }
+        Object refusal = message.opt("refusal");
+        return refusal instanceof String value ? value : "";
+    }
+    private static String reasoningField(JSONObject message) {
+        Object value = message.opt("reasoning_content");
+        if (value instanceof String text && !text.isBlank()) return text;
+        Object alternative = message.opt("reasoning");
+        return alternative instanceof String text ? text : "";
+    }
+
+    /**
+     * Splits thinking out of an OpenAI-compatible message: {@code reasoning_content} (or
+     * {@code reasoning}) and {@code <think>...</think>} blocks are separated from the answer so
+     * thinking markup never leaks into the final answer.
+     */
+    static Result splitReasoning(String rawContent, String reasoningField) {
+        String raw = rawContent == null ? "" : rawContent;
+        StringBuilder tags = new StringBuilder();
+        StringBuilder visible = new StringBuilder();
+        int cursor = 0;
+        while (cursor < raw.length()) {
+            int open = raw.indexOf("<think>", cursor);
+            if (open < 0) { visible.append(raw, cursor, raw.length()); break; }
+            visible.append(raw, cursor, open);
+            int close = raw.indexOf("</think>", open + 7);
+            if (close < 0) {
+                appendReasoning(tags, raw.substring(open + 7));
+                cursor = raw.length();
+            } else {
+                appendReasoning(tags, raw.substring(open + 7, close));
+                cursor = close + 8;
+            }
+        }
+        String cleaned = visible.toString();
+        // Some compatible endpoints strip the opening tag and return "...thinking...</think>answer".
+        int orphanClose = cleaned.indexOf("</think>");
+        if (orphanClose >= 0 && cleaned.indexOf("<think>") < 0) {
+            appendReasoning(tags, cleaned.substring(0, orphanClose));
+            cleaned = cleaned.substring(orphanClose + 8);
+        }
+        String reasoning = joinReasoning(reasoningField, tags.toString());
+        return new Result(cleaned.trim(), capReasoning(reasoning));
+    }
+
+    private static void appendReasoning(StringBuilder target, String addition) {
+        if (addition == null || addition.isBlank()) return;
+        if (target.length() > 0) target.append("\n\n");
+        target.append(addition.trim());
+    }
+
+    private static String joinReasoning(String first, String second) {
+        String a = first == null ? "" : first.trim(), b = second == null ? "" : second.trim();
+        if (a.isEmpty()) return b;
+        if (b.isEmpty() || a.equals(b)) return a;
+        return a + "\n\n" + b;
+    }
+
+    private static String capReasoning(String value) {
+        return value.length() <= MAX_REASONING_CHARS ? value : value.substring(0, MAX_REASONING_CHARS);
     }
     /** Retry transient network/server failures up to 2 times with backoff. */
     private static final int MAX_RETRIES = 2;

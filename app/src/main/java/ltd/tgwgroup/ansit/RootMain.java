@@ -36,6 +36,8 @@ public final class RootMain {
     private static Surface surface;
     private static boolean active;
     private static String shownText;
+    private static String answerBody;
+    private static String thinkingBody = "";
     private static final java.io.File CONFIG_DIR = new java.io.File("/data/user/0/" + BuildConfig.APPLICATION_ID + "/files");
     private static LlmCall pendingCall;
     private static java.util.concurrent.Future<?> pendingTask;
@@ -222,7 +224,8 @@ public final class RootMain {
                             if (active && layer != null && shownText != null && displayedOn != null) {
                                 DisplayState now = displayState();
                                 if (!now.equals(displayedOn) || now.locked || now.state != 2) cancel();
-                                else show(shownText, displayedOn.width, displayedOn.height);
+                                else if (answerBody != null) showCurrentAnswer(now.width, now.height);
+                                else show(shownText, now.width, now.height);
                             }
                         }
                         client.getOutputStream().write("ANSIT_OVERLAY_APPLIED\n".getBytes(StandardCharsets.UTF_8));
@@ -432,6 +435,7 @@ public final class RootMain {
         generation.incrementAndGet(); active = false; modeToken = 0;
         conversation.reset();
         page = 0; collapsed = false;
+        answerBody = null; thinkingBody = "";
         if (pendingCall != null) { pendingCall.cancel(); pendingCall = null; }
         if (pendingTask != null) { pendingTask.cancel(true); pendingTask = null; }
         hide();
@@ -512,6 +516,7 @@ public final class RootMain {
         if (keepContext && (conversation.full() || conversation.limitReached())) {
             conversation.markFull();
             try {
+                answerBody = null; thinkingBody = "";
                 show("上下文已满", displayedOn.width, displayedOn.height);
                 System.out.println("CONTEXT_FULL " + modeToken);
             } catch (Exception drawing) { cancel(); }
@@ -552,11 +557,13 @@ public final class RootMain {
                 List<JSONObject> history;
                 synchronized (RootMain.class) {
                     if (!active || generation.get() != request) return;
+                    answerBody = null; thinkingBody = "";
                     show("正在解答…", bitmap.getWidth(), bitmap.getHeight());
                     history = keepContext ? conversation.snapshot() : Collections.emptyList();
                     System.out.println("REQUEST " + request + (keepContext ? " context" : " fresh"));
                 }
-                String result = api.answer(config, search, base64, encoded.mimeType(), history, prompt);
+                LlmCall.Result outcome = api.answerDetailed(config, search, base64, encoded.mimeType(), history, prompt);
+                String result = outcome.answer();
                 synchronized (RootMain.class) {
                     if (active && generation.get() == request) {
                         conversation.append(base64, result);
@@ -566,7 +573,9 @@ public final class RootMain {
                             // the answer and a content fingerprint of the frame are recorded.
                             answerHistory.append("", result, AnswerHistory.fingerprint(base64));
                         } catch (Exception historyFailure) { /* History is best-effort */ }
-                        show(result, bitmap.getWidth(), bitmap.getHeight());
+                        answerBody = result;
+                        thinkingBody = outcome.reasoning();
+                        showCurrentAnswer(bitmap.getWidth(), bitmap.getHeight());
                         System.out.println("SHOWN " + request);
                     }
                 }
@@ -575,6 +584,7 @@ public final class RootMain {
                     if (active && generation.get() == request) {
                         conversation.markFull();
                         try {
+                            answerBody = null; thinkingBody = "";
                             show("上下文已满", displayedOn.width, displayedOn.height);
                             System.out.println("CONTEXT_FULL " + request);
                         } catch (Exception drawing) { cancel(); }
@@ -585,8 +595,11 @@ public final class RootMain {
                 synchronized (RootMain.class) {
                     if (active && generation.get() == request) {
                         String message = AnsItError.classify(t).toUserMessage();
-                        try { show(message, displayedOn.width, displayedOn.height); System.out.println("ERROR " + request); }
-                        catch (Exception drawing) { cancel(); }
+                        try {
+                            answerBody = null; thinkingBody = "";
+                            show(message, displayedOn.width, displayedOn.height);
+                            System.out.println("ERROR " + request);
+                        } catch (Exception drawing) { cancel(); }
                     }
                 }
             } finally {
@@ -693,6 +706,16 @@ public final class RootMain {
             copy.recycle(); throw new IllegalStateException("Display changed during capture or geometry mismatch");
         }
         return copy;
+    }
+
+    private static OverlayConfig overlayConfig() {
+        try { return OverlayConfig.read(new java.io.File(CONFIG_DIR, OverlayConfig.FILE_NAME)); }
+        catch (Exception invalid) { return OverlayConfig.defaults(); }
+    }
+
+    /** Redraws the current result with the saved thinking visibility setting; context keeps clean answer only. */
+    private static void showCurrentAnswer(int screenWidth, int screenHeight) throws Exception {
+        show(ThinkingDisplay.format(answerBody, thinkingBody, overlayConfig().showThinking), screenWidth, screenHeight);
     }
 
     private static synchronized void show(String text, int screenWidth, int screenHeight) throws Exception {

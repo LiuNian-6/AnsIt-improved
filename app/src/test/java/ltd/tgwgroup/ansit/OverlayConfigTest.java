@@ -98,4 +98,23 @@ public class OverlayConfigTest {
         assertThrows(IllegalArgumentException.class, () -> OverlayConfig.read(file));
         assertThrows(Exception.class, () -> OverlayConfig.fromJson(new JSONObject("{}")));
     }
+    @Test public void showThinkingDefaultsOffPersistsAndSurvivesOtherEdits() throws Exception {
+        OverlayConfig base = OverlayConfig.defaults();
+        assertFalse(base.showThinking);
+        assertFalse(OverlayConfig.defaults().withTextStroke(false).showThinking);
+        OverlayConfig on = base.withShowThinking(true);
+        assertTrue(on.showThinking);
+        assertNotEquals(base, on);
+        assertTrue(on.move(.03f, .02f).showThinking);
+        assertTrue(on.resize(OverlayConfig.RIGHT, -.05f, 0).showThinking);
+        assertTrue(on.withTransparency(.4f).showThinking);
+        assertTrue(on.withTextStroke(false).showThinking);
+        assertEquals(on, OverlayConfig.fromJson(new JSONObject(on.json().toString())));
+        var file = temporary.newFile("thinking-overlay.json");
+        Files.write(file.toPath(), on.json().toString().getBytes(StandardCharsets.UTF_8));
+        assertEquals(on, OverlayConfig.read(file));
+        JSONObject legacy = new JSONObject(base.json().toString());
+        legacy.remove("showThinking");
+        assertFalse(OverlayConfig.fromJson(legacy).showThinking);
+    }
 }

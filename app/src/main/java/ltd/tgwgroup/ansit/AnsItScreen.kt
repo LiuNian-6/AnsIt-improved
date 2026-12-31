@@ -68,6 +68,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -98,7 +99,8 @@ internal fun AnsItScreen(model: MainViewModel) {
         AnsItContent(state, snackbar, model::edit, model::save, model::toggle, model::check,
             model::showGuide, model::dismissGuide, model::restartSystemUi, model::showAdjustment,
             model::editSearch, model::saveSearch, model::cancelValidation, model::editTrigger, model::saveTrigger,
-            model::editTriggerSwap, model::editAnswerPrompt, model::saveAnswerPrompt, model::setUriTokenRequired)
+            model::editTriggerSwap, model::editAnswerPrompt, model::saveAnswerPrompt, model::setUriTokenRequired,
+            model::setShowThinking)
     }
 }
 
@@ -124,6 +126,7 @@ internal fun AnsItContent(
     onPromptEdit: (String) -> Unit = {},
     onPromptSave: () -> Unit = {},
     onUriTokenRequired: (Boolean) -> Unit = {},
+    onShowThinkingChange: (Boolean) -> Unit = {},
 ) {
     var confirmRestart by remember { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
@@ -170,6 +173,8 @@ internal fun AnsItContent(
                 SearchConfigurationCard(state, onSearchEdit, onSearchSave, onCancelValidation)
                 SectionLabel("答题偏好")
                 AnswerPromptCard(state, onPromptEdit, onPromptSave)
+                SectionLabel("显示设置")
+                DisplaySettingsCard(state, onShowThinkingChange)
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("长按状态栏，连续答题", style = MaterialTheme.typography.titleMedium)
@@ -274,6 +279,26 @@ private fun HistoryDialog(uriToken: String, tokenRequired: Boolean, onTokenRequi
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("知道了") } },
     )
+}
+
+@Composable
+private fun DisplaySettingsCard(state: MainState, onShowThinkingChange: (Boolean) -> Unit) {
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("浮层显示", style = MaterialTheme.typography.titleLarge)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 16.dp)) {
+                    Text("思考过程可视化", style = MaterialTheme.typography.bodyLarge)
+                    Text("在答案上方显示模型思考过程（reasoning_content 或 <think> 内容），超长时同样分页显示；" +
+                        "模型未返回思考内容时只显示答案，不影响连续答题上下文。",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = state.overlay.showThinking, onCheckedChange = onShowThinkingChange,
+                    enabled = !state.overlayLoading && !state.overlaySaving,
+                    modifier = Modifier.testTag("show_thinking_switch").semantics { contentDescription = "思考过程可视化" })
+            }
+        }
+    }
 }
 
 @Composable

@@ -7,6 +7,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -100,6 +102,22 @@ class MainScreenTest {
         compose.onNodeWithTag("open_history").performScrollTo().performClick()
         compose.onNodeWithText("已开启：只有带令牌的链接会被执行。开启前配置的旧链接会失效，需要按下方格式补上令牌。")
             .performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun showThinkingSwitchReflectsStateAndInvokesCallback() {
+        val state = mutableStateOf(status(false).copy(overlay = OverlayConfig.defaults(), overlayLoading = false))
+        var requested: Boolean? = null
+        compose.setContent { AnsItTheme {
+            AnsItContent(state.value, onShowThinkingChange = { requested = it })
+        } }
+        compose.onNodeWithText("思考过程可视化").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("show_thinking_switch").performScrollTo().assertIsOff().performClick()
+        compose.runOnIdle {
+            assertEquals(true, requested)
+            state.value = state.value.copy(overlay = state.value.overlay.withShowThinking(true))
+        }
+        compose.onNodeWithTag("show_thinking_switch").performScrollTo().assertIsOn().performClick()
+        compose.runOnIdle { assertEquals(false, requested) }
     }
 
     private fun render(name: String, tag: String = "main_screen") {

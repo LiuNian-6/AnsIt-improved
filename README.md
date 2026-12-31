@@ -7,6 +7,7 @@
 ## 改进特性
 
 - 文字描边（可开关），白底截图也清晰
+- 思考过程可视化（可开关）：在答案上方显示模型的思考过程，未返回思考内容时只显示答案
 - 长答案可滚动、收起、复制，不再截断
 - 统一错误分类与中文提示
 - 图像编码可选（PNG / WebP 无损 / JPEG），2048px 降采样
@@ -21,7 +22,7 @@
 
 ## 安装
 
-1. 下载 [Beta 2.0 APK](https://github.com/LiuNian-6/AnsIt-improved/releases/tag/Beta2.0) 并安装。
+1. 下载 [Beta2.1 APK](https://github.com/LiuNian-6/AnsIt-improved/releases/tag/Beta2.1) 并安装。
 2. 授予 Root 权限；在 LSPosed 中启用模块，作用域仅勾选「系统界面」。
 3. 重启 SystemUI。在「模型配置」填写接口地址、API Key、模型名，检测并保存。
 4. 点击「开始」，服务就绪后即可使用。

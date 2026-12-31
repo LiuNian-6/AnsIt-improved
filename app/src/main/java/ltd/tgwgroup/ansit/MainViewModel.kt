@@ -159,6 +159,30 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
+    /** Persist thinking visualization and refresh any currently shown answer right away. */
+    fun setShowThinking(enabled: Boolean) {
+        val current = state.value
+        if (current.overlayLoading || current.overlaySaving || current.overlay.showThinking == enabled) return
+        val updated = current.overlay.withShowThinking(enabled)
+        mutable.update { it.copy(overlaySaving = true) }
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    PrivateSettings.write(File(getApplication<Application>().filesDir, OverlayConfig.FILE_NAME), updated.json())
+                }
+                mutable.update { it.copy(overlay = updated) }
+                if (current.service == RootServiceStarter.State.RUNNING) {
+                    withContext(Dispatchers.IO) {
+                        try { RootServiceStarter.refreshOverlay(apk) } catch (_: Exception) { }
+                    }
+                }
+                notices.send(UiNotice(if (enabled) "已开启思考过程可视化" else "已关闭思考过程可视化", saved = true))
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { notices.send(UiNotice("思考过程可视化设置保存失败，请重试")) }
+            finally { mutable.update { it.copy(overlaySaving = false) } }
+        }
+    }
+
     fun edit(form: ApiForm) { mutable.update { it.copy(form = form, dirty = form != savedForm, modelCheck = null, modelCheckPassed = null) } }
     fun editSearch(form: SearchForm) {
         mutable.update { it.copy(search = form, searchDirty = form != savedSearch, searchCheck = null, searchCheckPassed = null) }

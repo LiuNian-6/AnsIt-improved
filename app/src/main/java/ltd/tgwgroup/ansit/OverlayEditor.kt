@@ -67,8 +67,9 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 private val OverlaySaver = listSaver<OverlayConfig, Any>(
-    save = { listOf(it.left, it.top, it.width, it.height, it.transparency, it.textStroke) },
-    restore = { OverlayConfig(it[0] as Float, it[1] as Float, it[2] as Float, it[3] as Float, it[4] as Float, it[5] as Boolean) },
+    save = { listOf(it.left, it.top, it.width, it.height, it.transparency, it.textStroke, it.showThinking) },
+    restore = { OverlayConfig(it[0] as Float, it[1] as Float, it[2] as Float, it[3] as Float, it[4] as Float,
+        it[5] as Boolean, it[6] as Boolean) },
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
