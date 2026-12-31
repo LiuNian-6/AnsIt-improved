@@ -67,9 +67,9 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 private val OverlaySaver = listSaver<OverlayConfig, Any>(
-    save = { listOf(it.left, it.top, it.width, it.height, it.transparency, it.textStroke, it.showThinking) },
+    save = { listOf(it.left, it.top, it.width, it.height, it.transparency, it.textStroke, it.showThinking, it.textTransparency) },
     restore = { OverlayConfig(it[0] as Float, it[1] as Float, it[2] as Float, it[3] as Float, it[4] as Float,
-        it[5] as Boolean, it[6] as Boolean) },
+        it[5] as Boolean, it[6] as Boolean, it[7] as Float) },
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -108,6 +108,14 @@ internal fun OverlayEditor(
                     Slider(value = draft.transparency * 100, onValueChange = { draft = draft.withTransparency(it / 100) },
                         enabled = !saving, valueRange = 0f..100f, steps = 99,
                         modifier = Modifier.testTag("transparency_slider").semantics { contentDescription = "背景透明度" })
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("文字透明度", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        Text((draft.textTransparency * 100).roundToInt().toString() + "%",
+                            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    }
+                    Slider(value = draft.textTransparency * 100, onValueChange = { draft = draft.withTextTransparency(it / 100) },
+                        enabled = !saving, valueRange = 0f..100f, steps = 99,
+                        modifier = Modifier.testTag("text_transparency_slider").semantics { contentDescription = "文字透明度" })
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("文字描边", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                         Switch(checked = draft.textStroke, onCheckedChange = { draft = draft.withTextStroke(it) },

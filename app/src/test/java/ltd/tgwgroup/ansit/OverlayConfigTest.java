@@ -117,4 +117,28 @@ public class OverlayConfigTest {
         legacy.remove("showThinking");
         assertFalse(OverlayConfig.fromJson(legacy).showThinking);
     }
+    @Test public void textTransparencyDefaultsOpaqueClampsPersistsAndSurvivesOtherEdits() throws Exception {
+        OverlayConfig base = OverlayConfig.defaults();
+        assertEquals(0f, base.textTransparency, EPS);
+        assertEquals(255, base.textAlpha());
+        OverlayConfig half = base.withTextTransparency(.5f);
+        assertEquals(.5f, half.textTransparency, EPS);
+        assertEquals(128, half.textAlpha());
+        assertNotEquals(base, half);
+        assertEquals(.5f, half.move(.03f, .02f).textTransparency, EPS);
+        assertEquals(.5f, half.resize(OverlayConfig.RIGHT, -.05f, 0).textTransparency, EPS);
+        assertEquals(.5f, half.withTransparency(.4f).textTransparency, EPS);
+        assertEquals(.5f, half.withTextStroke(false).textTransparency, EPS);
+        assertEquals(.5f, half.withShowThinking(true).textTransparency, EPS);
+        assertEquals(half, OverlayConfig.fromJson(new JSONObject(half.json().toString())));
+        var file = temporary.newFile("text-transparency.json");
+        Files.write(file.toPath(), half.json().toString().getBytes(StandardCharsets.UTF_8));
+        assertEquals(half, OverlayConfig.read(file));
+        JSONObject legacy = new JSONObject(base.json().toString());
+        legacy.remove("textTransparency");
+        assertEquals(0f, OverlayConfig.fromJson(legacy).textTransparency, EPS);
+        assertEquals(0f, half.withTextTransparency(-2f).textTransparency, EPS);
+        assertEquals(1f, half.withTextTransparency(4f).textTransparency, EPS);
+        assertThrows(IllegalArgumentException.class, () -> half.withTextTransparency(Float.NaN));
+    }
 }

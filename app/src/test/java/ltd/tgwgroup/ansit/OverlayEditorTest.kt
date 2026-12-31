@@ -72,6 +72,20 @@ class OverlayEditorTest {
         compose.onNodeWithTag("save_overlay").performClick()
         compose.runOnIdle { assertEquals(.75f, saved!!.transparency, .0001f) }
     }
+    @Test fun textTransparencySliderIsSavedAndResetRestoresOpaque() {
+        var saved: OverlayConfig? = null
+        compose.setContent { AnsItTheme { OverlayEditor(OverlayConfig.defaults().withShowThinking(true),
+            onSave = { saved = it }, onCancel = {}) } }
+        compose.onNodeWithTag("text_transparency_slider").performSemanticsAction(SemanticsActions.SetProgress) { it(40f) }
+        compose.onNodeWithTag("save_overlay").performClick()
+        compose.runOnIdle {
+            assertEquals(.40f, saved!!.textTransparency, .0001f)
+            assertEquals(true, saved!!.showThinking)
+        }
+        compose.onNodeWithTag("reset_overlay").performClick()
+        compose.onNodeWithTag("save_overlay").performClick()
+        compose.runOnIdle { assertEquals(0f, saved!!.textTransparency, .0001f) }
+    }
     @Test fun textStrokeSwitchTogglesAndSaves() {
         var saved: OverlayConfig? = null
         compose.setContent { AnsItTheme { OverlayEditor(OverlayConfig.defaults(), onSave = { saved = it }, onCancel = {}) } }

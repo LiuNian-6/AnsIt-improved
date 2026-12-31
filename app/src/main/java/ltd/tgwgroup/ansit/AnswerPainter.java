@@ -14,7 +14,7 @@ import android.text.TextUtils;
  * split into pages the user turns with a single tap.
  */
 final class AnswerPainter {
-    static final String SAMPLE = "答案预览\n\n这里会显示本次识屏的解答。\n\n拖动框体改变位置，拖动四角改变大小。背景透明度可以在下方调整。\n\n设置会保留，下次解答使用你保存的布局。\n\n超长答案会分页显示，底部有页码。";
+    static final String SAMPLE = "答案预览\n\n这里会显示本次识屏的解答。\n\n拖动框体改变位置，拖动四角改变大小。背景与文字透明度可以在下方调整。\n\n设置会保留，下次解答使用你保存的布局。\n\n超长答案会分页显示，底部有页码。";
 
     /** Collapsed mode shows at most this many content lines. */
     static final int COLLAPSED_LINES = 3;
@@ -45,6 +45,7 @@ final class AnswerPainter {
         canvas.drawRoundRect(0, 0, width, height, 28 * scale, 28 * scale, paint);
 
         Fit fit = fit(text, width, height, screenWidth, screenHeight, collapsed);
+        fit.paint().setAlpha(config.textAlpha());
         int current = Math.max(0, Math.min(page, fit.pages() - 1));
         // The last page sticks to the bottom so it is never left half empty.
         int maxOffset = Math.max(0, fit.layout().getHeight() - fit.textHeight());
@@ -54,16 +55,18 @@ final class AnswerPainter {
         try {
             canvas.clipRect(0, 0, width, height);
             canvas.translate(paddingX, paddingY - offset);
-            if (config.textStroke) {
+            if (config.textStroke && config.textAlpha() > 0) {
                 TextPaint strokePaint = new TextPaint(fit.paint());
                 strokePaint.setStyle(Paint.Style.STROKE);
                 strokePaint.setStrokeWidth(3 * scale);
                 strokePaint.setStrokeJoin(Paint.Join.ROUND);
                 strokePaint.setStrokeCap(Paint.Cap.ROUND);
                 strokePaint.setColor(Color.BLACK);
+                // setColor resets alpha, so apply the text alpha after choosing the stroke color.
+                strokePaint.setAlpha(config.textAlpha());
                 drawLayout(canvas, fit.layout(), text, strokePaint);
             }
-            drawLayout(canvas, fit.layout(), text, fit.paint());
+            if (config.textAlpha() > 0) drawLayout(canvas, fit.layout(), text, fit.paint());
         } finally { canvas.restoreToCount(saved); }
 
         if (fit.pages() > 1) {

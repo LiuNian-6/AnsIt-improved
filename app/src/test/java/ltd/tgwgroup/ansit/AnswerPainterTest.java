@@ -31,6 +31,28 @@ public class AnswerPainterTest {
         for (int pixel : pixels) if (Color.alpha(pixel) > 0) { foundText = true; break; }
         assertTrue(foundText); bitmap.recycle();
     }
+    @Test public void textTransparencyScalesRenderedTextAlphaWithoutOpaqueStrokeHalo() {
+        int maxOpaque = maxTextAlpha(OverlayConfig.defaults().withTransparency(1).withTextStroke(false));
+        OverlayConfig fadedConfig = OverlayConfig.defaults().withTransparency(1).withTextStroke(false).withTextTransparency(.75f);
+        int maxFaded = maxTextAlpha(fadedConfig);
+        assertTrue("opaque text should have near-full alpha, got " + maxOpaque, maxOpaque > 240);
+        assertTrue("faded text max alpha " + maxFaded + " should stay near " + fadedConfig.textAlpha(),
+            maxFaded >= 40 && maxFaded <= 95);
+        // Fully transparent text must not leave an opaque black outline behind.
+        int maxInvisible = maxTextAlpha(OverlayConfig.defaults().withTransparency(1).withTextTransparency(1));
+        assertEquals(0, maxInvisible);
+    }
+    private static int maxTextAlpha(OverlayConfig config) {
+        Bitmap bitmap = Bitmap.createBitmap(400, 300, Bitmap.Config.ARGB_8888);
+        try {
+            AnswerPainter.draw(new Canvas(bitmap), "答案 Answer", 400, 300, 800, 1200, config);
+            int[] pixels = new int[400 * 300];
+            bitmap.getPixels(pixels, 0, 400, 0, 0, 400, 300);
+            int max = 0;
+            for (int pixel : pixels) max = Math.max(max, Color.alpha(pixel));
+            return max;
+        } finally { bitmap.recycle(); }
+    }
     @Test public void rotatingDisplayDoesNotEnlargeTextAndPadding() {
         Bitmap portrait = Bitmap.createBitmap(400, 300, Bitmap.Config.ARGB_8888);
         Bitmap landscape = Bitmap.createBitmap(400, 300, Bitmap.Config.ARGB_8888);
